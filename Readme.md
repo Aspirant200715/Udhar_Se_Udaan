@@ -1,1 +1,1 @@
-# this if for paytm hackathon
+# this is for paytm hackathon
