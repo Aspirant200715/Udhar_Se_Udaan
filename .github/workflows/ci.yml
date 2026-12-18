@@ -20,5 +20,6 @@ jobs:
         with: { node-version: 20, cache: npm }
       - run: npm install --workspace packages/shared --workspace apps/api
       - run: npx -w apps/api prisma validate
+      - run: npx -w apps/api prisma generate
       - run: npm run typecheck -w packages/shared -w apps/api
       - run: npm test -w packages/shared -w apps/api
