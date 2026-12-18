@@ -1,0 +1,14 @@
+# Domain owners review changes to their area. See docs/ARCHITECTURE.md §2.
+/packages/shared/                     @Aspirant200715 @Karthikeya63056
+/apps/api/prisma/                     @Karthikeya63056
+/apps/api/src/lib/                    @Karthikeya63056 @Aspirant200715
+/apps/api/src/modules/merchants/      @Karthikeya63056
+/apps/api/src/modules/ledger/         @Karthikeya63056
+/apps/api/src/modules/voice/          @Karthikeya63056
+/apps/api/src/modules/intelligence/   @Karthikeya63056
+/apps/api/src/modules/auth/           @Aspirant200715
+/apps/api/src/modules/consent/        @Aspirant200715
+/apps/api/src/modules/credit/         @Aspirant200715
+/apps/api/src/modules/payments/       @Aspirant200715
+/apps/mobile/src/screens/merchant/    @Karthikeya63056
+/apps/mobile/src/screens/customer/    @Aspirant200715

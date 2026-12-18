@@ -1,0 +1,24 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16
+        env: { POSTGRES_USER: udaan, POSTGRES_PASSWORD: udaan, POSTGRES_DB: udaan }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://udaan:udaan@localhost:5432/udaan
+      JWT_SECRET: ci-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm install --workspace packages/shared --workspace apps/api
+      - run: npx -w apps/api prisma validate
+      - run: npm run typecheck -w packages/shared -w apps/api
+      - run: npm test -w packages/shared -w apps/api

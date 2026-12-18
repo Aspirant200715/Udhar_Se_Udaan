@@ -1,0 +1,125 @@
+# Architecture
+
+Prototype for the Paytm Build for India AI Hackathon. All lending, KYC, UPI and settlement are **simulated**. Nothing moves real money and nothing claims a real lender integration.
+
+## 1. Stack and why
+
+| Layer | Choice | Why / trade-off |
+|---|---|---|
+| App | Expo + React Native + TypeScript, one app with merchant and customer modes | Fast to demo on any Android phone; swap to bare RN later if native modules need it |
+| API | Node 20 + Fastify + TypeScript, **modular monolith** | One deployable, clear module folders; no microservices needed at this scale |
+| DB | PostgreSQL 16 + Prisma | Real transactions, row locks and unique constraints, which the money logic depends on |
+| Contracts | `packages/shared` (types, enums, money helpers) + `docs/API.md` | Both apps import the same types so nobody invents an interface |
+| Voice | Provider interface: `mock` (default), Sarvam or Bhashini STT, LLM for extraction | Demo works offline with the mock; real provider is an env switch |
+| Auth | Phone + **simulated** OTP, JWT | Real OTP/KYC is out of scope |
+
+Not used on purpose: Redis, queues, Kafka, Kubernetes. Postgres locks and constraints cover every race below.
+
+## 2. Modules and owners
+
+| Module (`apps/api/src/modules`) | Owns | Owner |
+|---|---|---|
+| `auth` | Login, JWT, `requireRole`, `requireOwnership` | @Aspirant200715 |
+| `merchants` | Merchant profile, khata list/create, dashboard aggregates | @Karthikeya63056 |
+| `ledger` | Ledger entries, confirm, reverse/adjust, ack/dispute, repayments, consistency check | @Karthikeya63056 |
+| `voice` | Audio → transcript → `VoiceExtraction` | @Karthikeya63056 |
+| `intelligence` | Repayment analytics, explainable shortlist (`CreditAssessment`) | @Karthikeya63056 |
+| `consent` | Consent grant/revoke, consent-gated lender assessment (simulated) | @Aspirant200715 |
+| `credit` | Offers, KFS, Postpaid activation | @Aspirant200715 |
+| `payments` | QR purchase, payment state machine, settlement, Postpaid repayment | @Aspirant200715 |
+| `lib/` (errors, db, idempotency) and `packages/shared` | Shared foundation; changes need the other owner's review | both, see CODEOWNERS |
+
+Cross-module calls go through exported service functions, never another module's tables directly. Example: `credit` asks `intelligence.getLatestAssessment(merchantCustomerId)`.
+
+## 3. Data model
+
+Schema: `apps/api/prisma/schema.prisma`. Money is integer **paise** everywhere.
+
+```mermaid
+erDiagram
+  User ||--o| Merchant : is
+  User ||--o| Customer : is
+  Merchant ||--o{ MerchantCustomer : "khata with"
+  Customer ||--o{ MerchantCustomer : "khata with"
+  MerchantCustomer ||--o{ LedgerEntry : has
+  LedgerEntry ||--o{ RepaymentAllocation : "repayment pays"
+  MerchantCustomer ||--o{ CreditAssessment : "AI shortlist"
+  Customer ||--o{ ConsentRecord : gives
+  ConsentRecord ||--o{ LenderAssessment : allows
+  LenderAssessment ||--o| CreditOffer : produces
+  CreditOffer ||--o| PostpaidAccount : activates
+  PostpaidAccount ||--o{ PaymentAttempt : spends
+  PaymentAttempt ||--o| MerchantSettlement : settles
+  PostpaidAccount ||--o{ PostpaidRepayment : repaid
+```
+
+**Balances.** Ledger rows are the source of truth. `MerchantCustomer.outstandingPaise` and `PostpaidAccount.availablePaise/outstandingPaise` are caches that change only inside the transaction that writes the underlying row. `GET /v1/ledger/consistency` (admin) recomputes from rows and reports drift.
+
+**Ledger integrity.** Entries are append-only. A wrong confirmed entry is fixed with `reverse` (marks it `REVERSED`, writes a linked counter entry) or an `ADJUSTMENT`. A customer dispute sets `customerAck = DISPUTED` and keeps the original. Only `CONFIRMED` + `ACKNOWLEDGED` entries count as repayment evidence for scoring.
+
+## 4. The 11 states we never blur
+
+Ledger activity → repayment behaviour → **AI shortlist** (`CreditAssessment`, not approval) → **consent** (`ConsentRecord`) → **lender assessment** (simulated) → **offer** → **acceptance** → **activation** (`PostpaidAccount`) → **purchase authorization** (`PaymentAttempt.AUTHORIZED`) → **merchant settlement** (`MerchantSettlement`) → **customer repayment** (`PostpaidRepayment`). UI copy must name the stage it shows. The shortlist screen never says "approved".
+
+## 5. State machines
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Ledger entry" as L {
+    [*] --> PENDING_CONFIRMATION: voice/manual draft
+    PENDING_CONFIRMATION --> CONFIRMED: merchant confirms
+    CONFIRMED --> REVERSED: reversal entry written
+  }
+  state "Offer" as O {
+    [*] --> OFFERED
+    OFFERED --> ACCEPTED: accept before expiresAt
+    OFFERED --> DECLINED
+    OFFERED --> EXPIRED
+  }
+  state "Payment" as P {
+    [*] --> CREATED
+    CREATED --> AUTHORIZED: credit reserved
+    CREATED --> FAILED
+    CREATED --> EXPIRED
+    AUTHORIZED --> SETTLED: merchant settlement
+    AUTHORIZED --> REVERSED: credit released
+  }
+```
+
+Payment transitions are enforced by `canTransition()` in `packages/shared/src/payments.ts` **and** by conditional updates (`UPDATE ... WHERE status = 'CREATED'`). A client timeout is not a state: the app calls `GET /v1/payments/:id` (or re-POSTs with the same idempotency key) before showing failure.
+
+## 6. Atomic operations, locking and idempotency
+
+| Operation | Rows in one transaction | Concurrency guard | Idempotent by |
+|---|---|---|---|
+| Create ledger entry | `LedgerEntry` (+ `AuditLog`) | unique `(merchantCustomerId, clientTxnId)` | `clientTxnId` + `Idempotency-Key` |
+| Confirm entry | `LedgerEntry.status`, `MerchantCustomer.outstandingPaise/version` | `SELECT ... FOR UPDATE` on `MerchantCustomer`; `UPDATE ... WHERE status='PENDING_CONFIRMATION'` | status check (second confirm is a no-op) |
+| Record repayment | `LedgerEntry`, `RepaymentAllocation[]`, `MerchantCustomer` | row lock on `MerchantCustomer`, re-read outstanding inside the lock | `clientTxnId` |
+| Reverse / adjust | original + counter `LedgerEntry`, `MerchantCustomer` | row lock; unique `reversesEntryId` (one reversal per entry) | unique constraint |
+| Accept offer + activate | `CreditOffer`, `PostpaidAccount` | `UPDATE offer ... WHERE status='OFFERED' AND expiresAt > now()`; unique `PostpaidAccount.offerId` | unique constraint + key |
+| Authorize purchase | `PaymentAttempt`, `PostpaidAccount` | `UPDATE account SET availablePaise = availablePaise - $amt WHERE id=$id AND availablePaise >= $amt AND status='ACTIVE'` (0 rows → `INSUFFICIENT_CREDIT`) | unique `(accountId, clientTxnId)` |
+| Settle | `MerchantSettlement`, `PaymentAttempt.status` | unique `paymentAttemptId`; `UPDATE payment ... WHERE status='AUTHORIZED'` | unique constraint (duplicate callback is a no-op) |
+| Postpaid repayment | `PostpaidRepayment`, `PostpaidAccount` | conditional update `WHERE outstandingPaise >= $amt` | unique `(accountId, clientTxnId)` |
+
+Rules: any failure rolls back the whole transaction; nothing returns success before commit. Isolation is Postgres default `READ COMMITTED` plus the row locks / conditional updates above. Lock order is always `MerchantCustomer` (or `PostpaidAccount`) first, then child rows, which prevents deadlocks; on Postgres error `40P01` retry the transaction up to 3 times.
+
+**Idempotency** (`apps/api/src/lib/idempotency.ts`): every money-moving POST needs an `Idempotency-Key` header. Scope is `userId:route`. Request body is hashed: same key + different body → `IDEMPOTENCY_KEY_REUSED`; same key while running → `REQUEST_IN_PROGRESS`; same key after success → stored response replayed. Keys expire after 24 h. The DB unique constraints above are the second line of defence.
+
+**Overpayment policy:** a udhaar repayment larger than the outstanding balance is rejected with `OVERPAYMENT` (the merchant can record the extra as a separate advance later). Balances can never go negative: enforced by the check in the transaction and a DB `CHECK` constraint.
+
+## 7. Offline-first ledger (merchant app)
+
+Draft entries are stored on the device with a client-generated `clientTxnId` and state `PENDING`. A sync queue sends them oldest first with the same `clientTxnId` + idempotency key, exponential backoff with jitter (1 s → 60 s cap), and marks `SYNCED` only after the server returns the entry. `FAILED` (validation) and `CONFLICTED` (e.g. customer was merged) stay visible with a manual retry. Pending entries are drawn differently from server-confirmed ones and never shown as part of the official balance. The queue survives app restarts.
+
+## 8. Auth, security and privacy
+
+- Every route except `/health` and `/v1/auth/*` requires a JWT. Guards: `requireRole('MERCHANT')` and `requireOwnership` (merchant can only touch `MerchantCustomer` rows with its `merchantId`; customer only its own `customerId`). Enforced in the API, not just in the app.
+- Customers can never write lender assessments or approve offers; those run through internal service calls (simulation), not public endpoints.
+- Lender reads of khata data check for a `GRANTED` consent and write a `LENDER_DATA_READ` audit row. Revoking consent blocks new assessments immediately.
+- Zod validation on every body, 1 MB body limit, rate limit on auth and voice routes, logs redact tokens, OTPs and phone numbers. Secrets only from env (`.env.example`).
+- Scoring never uses gender, caste, religion or similar. Thin history gives `INSUFFICIENT_EVIDENCE`, not a low score.
+
+## 9. Testing
+
+Each issue ships its own unit tests. Money-moving issues also ship **real parallel** tests (`Promise.all` against a test DB) that assert the final DB state: two identical repayments → one row; two purchases over the limit → one succeeds; double activation → one account; duplicate settlement callback → one settlement. Issue #15 adds the 20-step end-to-end demo flow and failure tests (timeout after commit, revoked consent, expired offer).

@@ -1,0 +1,13 @@
+{
+  "name": "udhaar-se-udaan",
+  "private": true,
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "db:up": "docker compose up -d db",
+    "api:dev": "npm run dev -w apps/api",
+    "mobile:dev": "npm run start -w apps/mobile"
+  },
+  "engines": { "node": ">=20" }
+}

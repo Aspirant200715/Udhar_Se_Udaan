@@ -1,0 +1,349 @@
+// Money: integer paise (Int). Never Float/Decimal-as-float.
+// Balances: cached columns (outstandingPaise, availablePaise) change ONLY inside the same
+// transaction that writes the ledger/payment row, under a row lock or conditional update.
+// The ledger rows are the source of truth; GET /admin/consistency recomputes and compares.
+// Extra DB CHECK constraints (amount > 0, available >= 0) are added in the first migration SQL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  MERCHANT
+  CUSTOMER
+  ADMIN
+}
+
+enum LedgerEntryType {
+  UDHAAR
+  REPAYMENT
+  ADJUSTMENT
+}
+
+enum LedgerEntryStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  REVERSED
+}
+
+enum CustomerAck {
+  PENDING
+  ACKNOWLEDGED
+  DISPUTED
+}
+
+enum EntrySource {
+  VOICE
+  MANUAL
+}
+
+enum ShortlistBand {
+  STRONG
+  GOOD
+  INSUFFICIENT_EVIDENCE
+  NOT_SHORTLISTED
+}
+
+enum ConsentStatus {
+  GRANTED
+  REVOKED
+}
+
+enum LenderDecision {
+  APPROVED
+  DECLINED
+  REFER
+}
+
+enum OfferStatus {
+  OFFERED
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  FAILED
+  EXPIRED
+  REVERSED
+  SETTLED
+}
+
+enum SettlementStatus {
+  PENDING
+  SETTLED
+  FAILED
+}
+
+enum IdempotencyState {
+  IN_PROGRESS
+  COMPLETED
+}
+
+model User {
+  id        String    @id @default(uuid())
+  phone     String    @unique
+  role      Role
+  name      String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  merchant  Merchant?
+  customer  Customer?
+}
+
+model Merchant {
+  id          String               @id @default(uuid())
+  userId      String               @unique
+  user        User                 @relation(fields: [userId], references: [id])
+  shopName    String
+  city        String
+  qrCode      String               @unique // simulated UPI QR payload
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  customers   MerchantCustomer[]
+  payments    PaymentAttempt[]
+  settlements MerchantSettlement[]
+}
+
+model Customer {
+  id                String             @id @default(uuid())
+  userId            String?            @unique // null until the customer installs the app
+  user              User?              @relation(fields: [userId], references: [id])
+  phone             String             @unique
+  name              String
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  merchants         MerchantCustomer[]
+  consents          ConsentRecord[]
+  lenderAssessments LenderAssessment[]
+  offers            CreditOffer[]
+  account           PostpaidAccount?
+}
+
+// One khata = one merchant-customer pair. Row-locked (SELECT ... FOR UPDATE) for every ledger write.
+model MerchantCustomer {
+  id               String             @id @default(uuid())
+  merchantId       String
+  merchant         Merchant           @relation(fields: [merchantId], references: [id])
+  customerId       String
+  customer         Customer           @relation(fields: [customerId], references: [id])
+  displayName      String // name the shopkeeper uses, e.g. "Sunita didi"
+  outstandingPaise Int                @default(0)
+  version          Int                @default(0)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  entries          LedgerEntry[]
+  assessments      CreditAssessment[]
+
+  @@unique([merchantId, customerId])
+  @@index([merchantId])
+}
+
+// Append-only. Corrections are ADJUSTMENT rows or REVERSED + a new row, never UPDATE of amount.
+model LedgerEntry {
+  id                     String                @id @default(uuid())
+  merchantCustomerId     String
+  merchantCustomer       MerchantCustomer      @relation(fields: [merchantCustomerId], references: [id])
+  clientTxnId            String // generated on device, dedupes offline retries
+  type                   LedgerEntryType
+  amountPaise            Int
+  status                 LedgerEntryStatus     @default(PENDING_CONFIRMATION)
+  customerAck            CustomerAck           @default(PENDING)
+  source                 EntrySource
+  transcript             String?
+  reversesEntryId        String?               @unique
+  reversesEntry          LedgerEntry?          @relation("Reversal", fields: [reversesEntryId], references: [id])
+  reversedBy             LedgerEntry?          @relation("Reversal")
+  createdByUserId        String
+  confirmedAt            DateTime?
+  createdAt              DateTime              @default(now())
+  allocationsAsRepayment RepaymentAllocation[] @relation("RepaymentSide")
+  allocationsAsUdhaar    RepaymentAllocation[] @relation("UdhaarSide")
+
+  @@unique([merchantCustomerId, clientTxnId])
+  @@index([merchantCustomerId, createdAt])
+}
+
+// Which udhaar a repayment paid off (oldest first). Sum per udhaar <= its amount.
+model RepaymentAllocation {
+  id               String      @id @default(uuid())
+  repaymentEntryId String
+  repayment        LedgerEntry @relation("RepaymentSide", fields: [repaymentEntryId], references: [id])
+  udhaarEntryId    String
+  udhaar           LedgerEntry @relation("UdhaarSide", fields: [udhaarEntryId], references: [id])
+  amountPaise      Int
+  createdAt        DateTime    @default(now())
+
+  @@unique([repaymentEntryId, udhaarEntryId])
+  @@index([udhaarEntryId])
+}
+
+// AI shortlist output. NOT a lender decision.
+model CreditAssessment {
+  id                 String           @id @default(uuid())
+  merchantCustomerId String
+  merchantCustomer   MerchantCustomer @relation(fields: [merchantCustomerId], references: [id])
+  band               ShortlistBand
+  score              Int
+  reasons            Json
+  modelVersion       String
+  createdAt          DateTime         @default(now())
+
+  @@index([merchantCustomerId, createdAt])
+}
+
+model ConsentRecord {
+  id                String             @id @default(uuid())
+  customerId        String
+  customer          Customer           @relation(fields: [customerId], references: [id])
+  purpose           String // LENDER_DATA_SHARE
+  scope             Json // which data the lender may read
+  status            ConsentStatus
+  otpVerifiedAt     DateTime
+  grantedAt         DateTime           @default(now())
+  revokedAt         DateTime?
+  version           Int                @default(0)
+  lenderAssessments LenderAssessment[]
+
+  @@index([customerId, purpose, status])
+}
+
+model LenderAssessment {
+  id         String         @id @default(uuid())
+  customerId String
+  customer   Customer       @relation(fields: [customerId], references: [id])
+  consentId  String
+  consent    ConsentRecord  @relation(fields: [consentId], references: [id])
+  decision   LenderDecision
+  limitPaise Int
+  reasons    Json
+  createdAt  DateTime       @default(now())
+  offer      CreditOffer?
+}
+
+model CreditOffer {
+  id                 String           @id @default(uuid())
+  customerId         String
+  customer           Customer         @relation(fields: [customerId], references: [id])
+  lenderAssessmentId String           @unique
+  lenderAssessment   LenderAssessment @relation(fields: [lenderAssessmentId], references: [id])
+  status             OfferStatus      @default(OFFERED)
+  limitPaise         Int
+  kfs                Json
+  kfsVersion         String
+  expiresAt          DateTime
+  acceptedAt         DateTime?
+  version            Int              @default(0)
+  createdAt          DateTime         @default(now())
+  account            PostpaidAccount?
+}
+
+// availablePaise only changes via conditional UPDATE ... WHERE availablePaise >= amount.
+model PostpaidAccount {
+  id               String              @id @default(uuid())
+  customerId       String              @unique
+  customer         Customer            @relation(fields: [customerId], references: [id])
+  offerId          String              @unique // one activation per offer
+  offer            CreditOffer         @relation(fields: [offerId], references: [id])
+  status           AccountStatus       @default(ACTIVE)
+  limitPaise       Int
+  availablePaise   Int
+  outstandingPaise Int                 @default(0)
+  version          Int                 @default(0)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  payments         PaymentAttempt[]
+  repayments       PostpaidRepayment[]
+}
+
+model PaymentAttempt {
+  id            String              @id @default(uuid())
+  accountId     String
+  account       PostpaidAccount     @relation(fields: [accountId], references: [id])
+  merchantId    String
+  merchant      Merchant            @relation(fields: [merchantId], references: [id])
+  clientTxnId   String
+  amountPaise   Int
+  status        PaymentStatus       @default(CREATED)
+  failureReason String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  settlement    MerchantSettlement?
+
+  @@unique([accountId, clientTxnId])
+  @@index([merchantId, createdAt])
+}
+
+model MerchantSettlement {
+  id               String           @id @default(uuid())
+  paymentAttemptId String           @unique // one settlement per payment, survives duplicate callbacks
+  payment          PaymentAttempt   @relation(fields: [paymentAttemptId], references: [id])
+  merchantId       String
+  merchant         Merchant         @relation(fields: [merchantId], references: [id])
+  amountPaise      Int
+  status           SettlementStatus @default(PENDING)
+  settledAt        DateTime?
+  createdAt        DateTime         @default(now())
+}
+
+model PostpaidRepayment {
+  id          String          @id @default(uuid())
+  accountId   String
+  account     PostpaidAccount @relation(fields: [accountId], references: [id])
+  clientTxnId String
+  amountPaise Int
+  createdAt   DateTime        @default(now())
+
+  @@unique([accountId, clientTxnId])
+}
+
+model IdempotencyRecord {
+  scope        String // `${userId}:${route}`
+  key          String
+  requestHash  String
+  state        IdempotencyState
+  responseCode Int?
+  responseBody Json?
+  createdAt    DateTime         @default(now())
+  expiresAt    DateTime
+
+  @@id([scope, key])
+  @@index([expiresAt])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorUserId String?
+  action      String // e.g. LEDGER_CONFIRMED, CONSENT_REVOKED, LENDER_DATA_READ
+  entityType  String
+  entityId    String
+  requestId   String?
+  metadata    Json? // never OTPs, tokens or full phone numbers
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, entityId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String?
+  phone     String
+  channel   String // SMS (simulated) | PUSH
+  template  String
+  payload   Json
+  status    String   @default("QUEUED")
+  createdAt DateTime @default(now())
+}
