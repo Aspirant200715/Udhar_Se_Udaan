@@ -12,7 +12,7 @@ import { PaymentStatusCard, type PayState } from './PaymentStatusCard';
 import { pendingStore, settlePending, type PendingWrite } from './pending';
 import { bindSession } from './submit';
 import { useBack } from '../../ui/useBack';
-import { Button, Card, Notice, Row, ui } from './ui';
+import { Button, Card, HeroCard, Notice, Row, ui } from './ui';
 
 /** The seeded demo shop. Used when the camera is unavailable or permission is denied. */
 const DEMO_SHOP_QR = process.env.EXPO_PUBLIC_DEMO_SHOP_QR ?? 'upi://pay?pa=ganeshkirana@demo';
@@ -87,11 +87,12 @@ export function WalletTab({ ownerUserId, onOpenCredit }: { ownerUserId: string; 
       ) : null}
       {account ? (
         <>
-          <View style={{ backgroundColor: colors.navy, borderRadius: 18, padding: 18, gap: 4 }}>
-            <Text style={{ color: '#C9D6E6', fontSize: 13 }}>{t('Postpaid available')}</Text>
-            <Text style={{ color: colors.white, fontSize: 32, fontWeight: '700' }}>{formatRupees(account.availablePaise)}</Text>
-            <Text style={{ color: '#C9D6E6', fontSize: 13 }}>{t('of {limit} limit', { limit: formatRupees(account.limitPaise) })}{account.status !== 'ACTIVE' ? ` · ${t('paused')}` : ''}</Text>
-          </View>
+          <HeroCard
+            label={t('Postpaid available')}
+            amount={formatRupees(account.availablePaise)}
+            note={t('of {limit} limit', { limit: formatRupees(account.limitPaise) })}
+            tag={account.status !== 'ACTIVE' ? t('paused') : 'Postpaid'}
+          />
           <Card>
             <Row label={t('You owe')} value={formatRupees(account.outstandingPaise)} />
             <Row label={t('Due date')} value={account.dueDate ? new Date(account.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : t('Nothing due')} />

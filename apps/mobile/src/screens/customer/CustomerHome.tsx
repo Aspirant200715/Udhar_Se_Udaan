@@ -24,7 +24,7 @@ export default function CustomerHome() {
   // Each tab mounts fresh when opened, so it always shows the server's current state.
   return (
     <KeyboardAvoidingView style={s.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <Header title={t('Hi, {name}', { name: user.name.split(' ')[0] ?? user.name })} subtitle={t('Udhaar se Udaan')} />
+      <Header title={t('Hi, {name}', { name: user.name.split(' ')[0] ?? user.name })} subtitle={t('Udhaar se Udaan')} initial={user.name} />
       <View style={s.body}>
         {tab === 'Khata' ? <KhataTab /> : null}
         {tab === 'Credit' ? <CreditTab user={user} onOpenWallet={() => setTab('Wallet')} /> : null}

@@ -13,6 +13,7 @@ import { formatRupees } from '../merchant/format';
 import { AGENT_LANGUAGES, AGENT_TOPICS, agentAnswer, agentQuestion, kfsScript, type AgentLanguage, type AgentTopic } from './agentScript';
 import { ConsentForm, REQUIRED_SCOPES } from './ConsentForm';
 import { bindSession, submitWithRetry } from './submit';
+import { Icon } from '../../ui/Icon';
 import { Button, Card, Notice, Row, ui } from './ui';
 
 // Invitation → agent → consent (OTP) → simulated KYC → lender result → KFS → acceptance → active.
@@ -125,7 +126,13 @@ function Invitation({ items, onLearn, onContinue }: { items: MyInvitationData; o
   }
   return (
     <Wrap>
-      <Card title={t('You are invited to try Postpaid')}>
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.marigold, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="plane" size={24} color={colors.navy} strong />
+          </View>
+          <Text style={[ui.cardTitle, { flex: 1 }]}>{t('You are invited to try Postpaid')}</Text>
+        </View>
         <Text style={ui.body}>{t('Your repayments at {shop} are why you see this invitation:', { shop: best.shopName })}</Text>
         {best.reasons.slice(0, 3).map((r) => <Text key={r.code} style={ui.body}>• {r.text}</Text>)}
         <Notice tone="info" text={t('This is an invitation, not a loan approval. A lender decides only after you agree to share your khata.')} />

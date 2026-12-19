@@ -1,5 +1,6 @@
 import {
-  BookOpen, ChevronRight, CloudOff, Mic, RefreshCw, Settings, Sparkles, Square, TrendingUp, User, Volume2, Wallet, X,
+  BookOpen, ChevronRight, CloudOff, Mic, Plane, RefreshCw, Settings, ShieldCheck, Sparkles, Square, Store, TrendingUp, User,
+  Volume2, Wallet, X,
 } from 'lucide-react-native';
 
 // SVG icons, not an icon font: phones with a custom system font (e.g. ColorOS themes) replace icon
@@ -7,6 +8,7 @@ import {
 const ICONS = {
   mic: Mic, stop: Square, book: BookOpen, trend: TrendingUp, user: User, wallet: Wallet, settings: Settings,
   sparkles: Sparkles, refresh: RefreshCw, close: X, volume: Volume2, offline: CloudOff, sync: RefreshCw, chevron: ChevronRight,
+  plane: Plane, shield: ShieldCheck, store: Store,
 };
 export type IconName = keyof typeof ICONS;
 

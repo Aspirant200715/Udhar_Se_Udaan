@@ -317,6 +317,12 @@ export const HI: Record<string, string> = {
   'Could not load or sync saved entries. They remain on this device; try again.': 'सेव की गई एंट्री लोड या सिंक नहीं हुईं। वे इस फ़ोन में सुरक्षित हैं; फिर कोशिश करें।',
   'Could not open saved entries on this device.': 'इस फ़ोन में सेव की गई एंट्री नहीं खुलीं।',
   "We couldn't hear anything. Hold the button and speak clearly, or enter it by hand.": 'कुछ सुनाई नहीं दिया। बटन दबाकर साफ़ बोलें, या हाथ से लिखें।',
+  // landing
+  'Speak your khata, no typing': 'बोलकर खाता लिखें, टाइप करने की ज़रूरत नहीं',
+  'Every entry confirmed by your customer': 'हर एंट्री की पुष्टि ग्राहक करता है',
+  'Good repayments become credit': 'अच्छे भुगतान से क्रेडिट बनता है',
+  'Log in with your mobile': 'अपने मोबाइल से लॉग इन करें',
+  'Enter the OTP': 'OTP डालें',
 };
 
 export const KN: Record<string, string> = {
@@ -635,4 +641,10 @@ export const KN: Record<string, string> = {
   'Could not load or sync saved entries. They remain on this device; try again.': 'ಉಳಿಸಿದ ನಮೂದುಗಳು ಲೋಡ್ ಅಥವಾ ಸಿಂಕ್ ಆಗಲಿಲ್ಲ. ಅವು ಈ ಫೋನ್‌ನಲ್ಲಿ ಸುರಕ್ಷಿತ; ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
   'Could not open saved entries on this device.': 'ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಸಿದ ನಮೂದುಗಳು ತೆರೆಯಲಿಲ್ಲ.',
   "We couldn't hear anything. Hold the button and speak clearly, or enter it by hand.": 'ಏನೂ ಕೇಳಿಸಲಿಲ್ಲ. ಬಟನ್ ಒತ್ತಿ ಸ್ಪಷ್ಟವಾಗಿ ಮಾತನಾಡಿ, ಅಥವಾ ಕೈಯಿಂದ ನಮೂದಿಸಿ.',
+  // landing
+  'Speak your khata, no typing': 'ಮಾತನಾಡಿ ಖಾತೆ ಬರೆಯಿರಿ, ಟೈಪ್ ಬೇಕಿಲ್ಲ',
+  'Every entry confirmed by your customer': 'ಪ್ರತಿ ನಮೂದನ್ನು ಗ್ರಾಹಕರು ದೃಢೀಕರಿಸುತ್ತಾರೆ',
+  'Good repayments become credit': 'ಉತ್ತಮ ಮರುಪಾವತಿ ಕ್ರೆಡಿಟ್ ಆಗುತ್ತದೆ',
+  'Log in with your mobile': 'ನಿಮ್ಮ ಮೊಬೈಲ್‌ನಿಂದ ಲಾಗಿನ್ ಮಾಡಿ',
+  'Enter the OTP': 'OTP ನಮೂದಿಸಿ',
 };

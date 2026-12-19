@@ -22,7 +22,7 @@ import {
   type MerchantCustomer,
 } from '@udaan/shared';
 import { api, newClientTxnId } from '../../api/client';
-import { colors } from '../../ui/theme';
+import { colors, shadow } from '../../ui/theme';
 import { formatDate, formatRupees, parseRupeesToPaise } from './format';
 import { VoiceReviewForm } from './VoiceReviewForm';
 import { useAuth } from '../../auth/AuthContext';
@@ -409,7 +409,7 @@ export default function MerchantHome() {
               accessibilityState={{ disabled: voiceBusy || write.busy }}
               style={[s.recordButton, recording && s.recordingButton, (voiceBusy || write.busy) && s.disabled]}
             >
-              {voiceBusy ? <ActivityIndicator color={colors.white} /> : <Icon name={recording ? 'stop' : 'mic'} size={34} color={colors.white} />}
+              {voiceBusy ? <ActivityIndicator color={colors.white} /> : <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: recording ? 'rgba(255,255,255,0.2)' : colors.marigold, alignItems: 'center', justifyContent: 'center' }}><Icon name={recording ? 'stop' : 'mic'} size={32} color={recording ? colors.white : colors.navy} strong /></View>}
               <Text style={s.recordLabel}>{recording ? t('Recording {seconds}s of 30. Release to stop.', { seconds: Math.min(30, Math.floor(recorderState.durationMillis / 1000)) }) : voiceBusy ? t('Listening…') : t('Hold to talk')}</Text>
             </Pressable>
             {recording ? <Text style={s.helper}>{t('Recording stops automatically at 30 seconds.')}</Text> : null}
@@ -450,9 +450,9 @@ export default function MerchantHome() {
                 {!detail ? <ActivityIndicator color={colors.blue} /> : (
                   <>
                     <View style={s.balanceCard}>
-                      <Text style={[s.caption, { color: '#C9D6E6' }]}>{t('Balance due')}</Text>
+                      <Text style={[s.caption, { color: '#C7D6EA', fontSize: 14 }]}>{t('Balance due')}</Text>
                       <Text style={s.balanceAmount}>{formatRupees(detail.khata.outstandingPaise)}</Text>
-                      <Text style={[s.caption, { color: '#C9D6E6' }]}>{detail.khata.customerPhone}</Text>
+                      <Text style={[s.caption, { color: '#C7D6EA', fontSize: 14 }]}>{detail.khata.customerPhone}</Text>
                     </View>
                     <View style={s.card}>
                       <Text style={s.cardTitle}>{t('Record a repayment')}</Text>
@@ -631,57 +631,57 @@ function EntryRow({ entry }: { entry: LedgerEntry }) {
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.surface },
-  loadingText: { color: colors.muted, marginTop: 12, textAlign: 'center' },
-  syncBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.blueSoft, paddingHorizontal: 16, paddingVertical: 8 },
+  loadingText: { color: colors.muted, marginTop: 12, textAlign: 'center', fontSize: 15 },
+  syncBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.blueSoft, paddingHorizontal: 16, paddingVertical: 9 },
   syncBarOffline: { backgroundColor: colors.warningSoft },
-  syncText: { color: colors.blue, fontSize: 13, fontWeight: '500' },
+  syncText: { color: colors.blueDark, fontSize: 13, fontWeight: '600' },
   queuePanel: { backgroundColor: colors.warningSoft, borderBottomColor: colors.line, borderBottomWidth: 1, paddingHorizontal: 16, paddingVertical: 10, gap: 6, maxHeight: 160 },
-  queueTitle: { color: colors.warning, fontSize: 13, fontWeight: '600' },
+  queueTitle: { color: colors.warning, fontSize: 13, fontWeight: '700' },
   queueRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  queueText: { color: colors.ink, fontSize: 12, flex: 1 },
+  queueText: { color: colors.ink, fontSize: 13, flex: 1 },
   content: { flex: 1 },
-  scrollContent: { padding: 16, gap: 12, paddingBottom: 32 },
-  heading: { color: colors.navy, fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
-  subtitle: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  scrollContent: { padding: 16, gap: 14, paddingBottom: 36 },
+  heading: { color: colors.navy, fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
+  subtitle: { color: colors.muted, fontSize: 15, lineHeight: 22 },
   languageRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  recordButton: { minHeight: 132, borderRadius: 20, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center', padding: 16, gap: 8 },
-  recordingButton: { backgroundColor: colors.danger },
-  recordLabel: { color: colors.white, fontWeight: '600', fontSize: 15, textAlign: 'center' },
-  helper: { color: colors.muted, fontSize: 13, textAlign: 'center' },
-  card: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 14, padding: 16, gap: 10 },
-  cardTitle: { color: colors.navy, fontWeight: '600', fontSize: 16 },
-  caption: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  fieldLabel: { color: colors.muted, fontWeight: '500', fontSize: 13, marginTop: 2 },
-  input: { minHeight: 48, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 14, color: colors.ink, fontSize: 15 },
-  pill: { borderRadius: 18, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.white },
+  recordButton: { minHeight: 168, borderRadius: 24, backgroundColor: colors.navy, alignItems: 'center', justifyContent: 'center', padding: 18, gap: 12, borderBottomWidth: 4, borderBottomColor: colors.marigold },
+  recordingButton: { backgroundColor: colors.danger, borderBottomColor: colors.danger },
+  recordLabel: { color: colors.white, fontWeight: '700', fontSize: 17, textAlign: 'center' },
+  helper: { color: colors.muted, fontSize: 14, textAlign: 'center' },
+  card: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 18, padding: 18, gap: 12, ...shadow },
+  cardTitle: { color: colors.navy, fontWeight: '800', fontSize: 18, letterSpacing: -0.2 },
+  caption: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  fieldLabel: { color: colors.muted, fontWeight: '600', fontSize: 14, marginTop: 2 },
+  input: { minHeight: 54, backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 16, color: colors.ink, fontSize: 16, fontWeight: '600' },
+  pill: { borderRadius: 22, borderColor: colors.line, borderWidth: 1.5, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.white },
   pillActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  pillText: { color: colors.ink, fontSize: 13, fontWeight: '500' },
+  pillText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   pillTextActive: { color: colors.white },
-  actionButton: { minHeight: 48, borderRadius: 12, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 12 },
-  actionButtonSecondary: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  actionButtonText: { color: colors.white, fontWeight: '600', fontSize: 15, textAlign: 'center' },
-  disabled: { opacity: 0.6 },
-  bodyText: { color: colors.ink, fontSize: 15, lineHeight: 22 },
-  summaryRow: { flexDirection: 'row', gap: 8 },
-  metric: { flex: 1, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 12, paddingVertical: 12 },
-  metricValue: { color: colors.navy, fontSize: 17, fontWeight: '700' },
-  metricLabel: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  customerRow: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  customerName: { color: colors.ink, fontWeight: '600', fontSize: 15 },
-  customerBalance: { color: colors.navy, fontWeight: '700', fontSize: 15 },
+  actionButton: { minHeight: 54, borderRadius: 14, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 12 },
+  actionButtonSecondary: { backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.line },
+  actionButtonText: { color: colors.white, fontWeight: '700', fontSize: 16, textAlign: 'center' },
+  disabled: { opacity: 0.55 },
+  bodyText: { color: colors.ink, fontSize: 16, lineHeight: 24, fontWeight: '500' },
+  summaryRow: { flexDirection: 'row', gap: 10 },
+  metric: { flex: 1, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16, paddingVertical: 14, ...shadow },
+  metricValue: { color: colors.navy, fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
+  metricLabel: { color: colors.muted, fontSize: 13, marginTop: 2, fontWeight: '600' },
+  customerRow: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, flexDirection: 'row', alignItems: 'center', gap: 12, ...shadow },
+  customerName: { color: colors.ink, fontWeight: '700', fontSize: 16 },
+  customerBalance: { color: colors.navy, fontWeight: '800', fontSize: 16 },
   rightAlign: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  empty: { padding: 28, alignItems: 'center', borderRadius: 14, borderColor: colors.line, borderWidth: 1, borderStyle: 'dashed' },
-  emptyText: { color: colors.muted, textAlign: 'center' },
-  balanceCard: { backgroundColor: colors.navy, borderRadius: 16, padding: 18, gap: 4 },
-  balanceAmount: { color: colors.white, fontSize: 30, fontWeight: '700' },
-  sectionTitle: { color: colors.navy, fontWeight: '600', fontSize: 16, marginTop: 8 },
-  entryRow: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  empty: { padding: 28, alignItems: 'center', borderRadius: 16, borderColor: colors.line, borderWidth: 1.5, borderStyle: 'dashed' },
+  emptyText: { color: colors.muted, textAlign: 'center', fontSize: 15 },
+  balanceCard: { backgroundColor: colors.navy, borderRadius: 22, padding: 22, gap: 6, borderBottomWidth: 4, borderBottomColor: colors.marigold },
+  balanceAmount: { color: colors.white, fontSize: 38, fontWeight: '800', letterSpacing: -1 },
+  sectionTitle: { color: colors.navy, fontWeight: '800', fontSize: 18, marginTop: 8 },
+  entryRow: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
   backButton: { alignSelf: 'flex-start', paddingVertical: 4 },
-  linkText: { color: colors.blue, fontWeight: '600' },
-  soundbox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.successSoft, paddingHorizontal: 16, paddingVertical: 10 },
-  soundboxText: { flex: 1, color: colors.success, fontWeight: '600', fontSize: 13 },
-  notice: { flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: colors.dangerSoft, paddingHorizontal: 16, paddingVertical: 10 },
-  noticeText: { color: colors.danger, flex: 1, fontSize: 13, lineHeight: 19 },
-  retryBox: { borderRadius: 10, backgroundColor: colors.dangerSoft, padding: 10, gap: 6 },
+  linkText: { color: colors.blue, fontWeight: '700', fontSize: 15 },
+  soundbox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.successSoft, paddingHorizontal: 16, paddingVertical: 11 },
+  soundboxText: { flex: 1, color: colors.success, fontWeight: '700', fontSize: 14 },
+  notice: { flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: colors.dangerSoft, paddingHorizontal: 16, paddingVertical: 11 },
+  noticeText: { color: colors.danger, flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  retryBox: { borderRadius: 12, backgroundColor: colors.dangerSoft, padding: 12, gap: 6 },
   retryButton: { alignSelf: 'flex-start', paddingVertical: 4 },
 });

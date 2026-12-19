@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../../ui/Text';
-import { colors } from '../../ui/theme';
+import { colors, shadow } from '../../ui/theme';
 
 // Small building blocks for the customer screens, in the merchant app's visual language.
 
@@ -48,34 +48,57 @@ export function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** The big number on a screen: balance owed, Postpaid available. */
+export function HeroCard({ label, amount, note, tag }: { label: string; amount: string; note?: string; tag?: string }) {
+  return (
+    <View style={hero.card}>
+      <View style={hero.top}>
+        <Text style={hero.label}>{label}</Text>
+        {tag ? <Text style={hero.tag}>{tag}</Text> : null}
+      </View>
+      <Text style={hero.amount}>{amount}</Text>
+      {note ? <Text style={hero.note}>{note}</Text> : null}
+    </View>
+  );
+}
+
+const hero = StyleSheet.create({
+  card: { backgroundColor: colors.navy, borderRadius: 22, padding: 22, gap: 6, overflow: 'hidden', borderBottomWidth: 4, borderBottomColor: colors.marigold },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  label: { color: '#C7D6EA', fontSize: 14, fontWeight: '600' },
+  tag: { color: colors.navy, backgroundColor: colors.marigold, fontSize: 12, fontWeight: '800', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
+  amount: { color: colors.white, fontSize: 38, fontWeight: '800', letterSpacing: -1 },
+  note: { color: '#C7D6EA', fontSize: 14, fontWeight: '500' },
+});
+
 export const ui = StyleSheet.create({
-  card: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 14, padding: 16, gap: 10 },
-  cardTitle: { color: colors.navy, fontWeight: '600', fontSize: 16 },
-  body: { color: colors.ink, fontSize: 14, lineHeight: 21 },
-  caption: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  label: { color: colors.ink, fontWeight: '600', fontSize: 14 },
-  input: { minHeight: 48, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 14, color: colors.ink, fontSize: 16 },
-  button: { minHeight: 48, borderRadius: 12, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10 },
-  buttonSecondary: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  card: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 18, padding: 18, gap: 12, ...shadow },
+  cardTitle: { color: colors.navy, fontWeight: '800', fontSize: 18, letterSpacing: -0.2 },
+  body: { color: colors.ink, fontSize: 15, lineHeight: 23 },
+  caption: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  label: { color: colors.ink, fontWeight: '700', fontSize: 15 },
+  input: { minHeight: 54, backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 16, color: colors.ink, fontSize: 17, fontWeight: '600' },
+  button: { minHeight: 54, borderRadius: 14, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 12 },
+  buttonSecondary: { backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.line },
   buttonDanger: { backgroundColor: colors.danger },
-  buttonText: { color: colors.white, fontWeight: '600', fontSize: 15, textAlign: 'center' },
-  buttonTextSecondary: { color: colors.blue },
-  disabled: { opacity: 0.5 },
-  notice: { borderRadius: 12, backgroundColor: colors.dangerSoft, padding: 12 },
+  buttonText: { color: colors.white, fontWeight: '700', fontSize: 16, textAlign: 'center' },
+  buttonTextSecondary: { color: colors.navy },
+  disabled: { opacity: 0.45 },
+  notice: { borderRadius: 14, backgroundColor: colors.dangerSoft, padding: 14 },
   noticeInfo: { backgroundColor: colors.blueSoft },
   noticeSuccess: { backgroundColor: colors.successSoft },
-  noticeText: { color: colors.danger, fontSize: 13, lineHeight: 19 },
+  noticeText: { color: colors.danger, fontSize: 14, lineHeight: 21, fontWeight: '500' },
   noticeTextInfo: { color: colors.navy },
-  noticeTextSuccess: { color: colors.success, fontWeight: '600' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 4 },
-  rowLabel: { color: colors.muted, fontSize: 14, flexShrink: 1 },
-  rowValue: { color: colors.ink, fontSize: 14, fontWeight: '600', textAlign: 'right', flexShrink: 1 },
-  pill: { borderRadius: 18, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.white },
+  noticeTextSuccess: { color: colors.success, fontWeight: '700' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 6 },
+  rowLabel: { color: colors.muted, fontSize: 15, flexShrink: 1 },
+  rowValue: { color: colors.ink, fontSize: 15, fontWeight: '700', textAlign: 'right', flexShrink: 1 },
+  pill: { borderRadius: 22, borderColor: colors.line, borderWidth: 1.5, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.white },
   pillActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  pillText: { color: colors.ink, fontSize: 13, fontWeight: '500' },
+  pillText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   pillTextActive: { color: colors.white },
   pills: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  screen: { padding: 16, gap: 12, paddingBottom: 32 },
-  big: { color: colors.navy, fontSize: 28, fontWeight: '700', letterSpacing: -0.5 },
-  link: { color: colors.blue, fontWeight: '600', paddingVertical: 4 },
+  screen: { padding: 16, gap: 14, paddingBottom: 36 },
+  big: { color: colors.navy, fontSize: 34, fontWeight: '800', letterSpacing: -0.8 },
+  link: { color: colors.blue, fontWeight: '700', fontSize: 15, paddingVertical: 4 },
 });

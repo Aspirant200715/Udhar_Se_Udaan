@@ -7,7 +7,7 @@ import { colors, fonts } from './theme';
 function withFont(style: ComponentProps<typeof RNText>['style']): TextStyle {
   const flat = (StyleSheet.flatten(style) ?? {}) as TextStyle;
   const w = flat.fontWeight === 'bold' ? 700 : Number(flat.fontWeight) || 400;
-  const family = w >= 700 ? fonts.bold : w >= 600 ? fonts.semibold : w >= 500 ? fonts.medium : fonts.regular;
+  const family = w >= 800 ? fonts.extrabold : w >= 700 ? fonts.bold : w >= 600 ? fonts.semibold : w >= 500 ? fonts.medium : fonts.regular;
   const { fontWeight: _ignored, ...rest } = flat;
   return { color: colors.ink, fontFamily: family, ...rest };
 }

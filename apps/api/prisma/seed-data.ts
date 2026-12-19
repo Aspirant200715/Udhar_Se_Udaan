@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { formatINR } from '@udaan/shared';
 
@@ -508,6 +509,15 @@ function buildEntries(profile: SeedProfile, now: Date): PlannedEntry[] {
  * so tests must not snapshot exact dates.
  * TODO(#5/#6): route these writes through the ledger service functions once they exist.
  */
+/**
+ * Same UUID for the same demo row on every seed, so a phone that stayed logged in keeps working after
+ * `npm run demo:reset` (sessions carry user, merchant and customer ids).
+ */
+function stableId(kind: string, phone: string): string {
+  const h = createHash('sha1').update(`udaan-demo:${kind}:${phone}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
 export async function seedDemoData(client: PrismaClient, options: { now?: Date } = {}): Promise<SeedSummary> {
   const now = options.now ?? new Date();
   const plans = DEMO_PROFILES.map((profile) => ({ profile, entries: buildEntries(profile, now) }));
@@ -517,12 +527,13 @@ export async function seedDemoData(client: PrismaClient, options: { now?: Date }
       const merchantUser = await tx.user.upsert({
         where: { phone: DEMO_MERCHANT_PHONE },
         update: { name: 'Ganesh Rao', role: 'MERCHANT' },
-        create: { phone: DEMO_MERCHANT_PHONE, name: 'Ganesh Rao', role: 'MERCHANT' },
+        create: { id: stableId('user', DEMO_MERCHANT_PHONE), phone: DEMO_MERCHANT_PHONE, name: 'Ganesh Rao', role: 'MERCHANT' },
       });
       const merchant = await tx.merchant.upsert({
         where: { userId: merchantUser.id },
         update: { shopName: 'Shree Ganesh Kirana', city: 'Tumakuru', qrCode: 'upi://pay?pa=ganeshkirana@demo' },
         create: {
+          id: stableId('merchant', DEMO_MERCHANT_PHONE),
           userId: merchantUser.id,
           shopName: 'Shree Ganesh Kirana',
           city: 'Tumakuru',
@@ -544,19 +555,19 @@ export async function seedDemoData(client: PrismaClient, options: { now?: Date }
           ? await tx.user.upsert({
               where: { phone: profile.phone },
               update: { name: profile.name, role: 'CUSTOMER' },
-              create: { phone: profile.phone, name: profile.name, role: 'CUSTOMER' },
+              create: { id: stableId('user', profile.phone), phone: profile.phone, name: profile.name, role: 'CUSTOMER' },
             })
           : null;
 
         const customer = await tx.customer.upsert({
           where: { phone: profile.phone },
           update: { name: profile.name, ...(loginUser ? { userId: loginUser.id } : {}) },
-          create: { phone: profile.phone, name: profile.name, ...(loginUser ? { userId: loginUser.id } : {}) },
+          create: { id: stableId('customer', profile.phone), phone: profile.phone, name: profile.name, ...(loginUser ? { userId: loginUser.id } : {}) },
         });
         const khata = await tx.merchantCustomer.upsert({
           where: { merchantId_customerId: { merchantId: merchant.id, customerId: customer.id } },
           update: { displayName: profile.displayName },
-          create: { merchantId: merchant.id, customerId: customer.id, displayName: profile.displayName },
+          create: { id: stableId('khata', profile.phone), merchantId: merchant.id, customerId: customer.id, displayName: profile.displayName },
         });
 
         if (loginUser) {

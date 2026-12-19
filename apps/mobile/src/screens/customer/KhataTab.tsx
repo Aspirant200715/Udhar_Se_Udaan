@@ -8,7 +8,7 @@ import { colors } from '../../ui/theme';
 import { formatDate, formatRupees } from '../merchant/format';
 import { Icon } from '../../ui/Icon';
 import { useBack } from '../../ui/useBack';
-import { Button, Card, Notice, ui } from './ui';
+import { Button, Card, HeroCard, Notice, ui } from './ui';
 
 type Entry = KhataDetailData['entries'][number];
 
@@ -33,10 +33,7 @@ export function KhataTab() {
   const total = khatas?.reduce((sum, k) => sum + k.outstandingPaise, 0) ?? 0;
   return (
     <ScrollView contentContainerStyle={ui.screen}>
-      <View style={{ backgroundColor: colors.navy, borderRadius: 18, padding: 18, gap: 4 }}>
-        <Text style={{ color: '#C9D6E6', fontSize: 13 }}>{t('You owe across all shops')}</Text>
-        <Text style={{ color: colors.white, fontSize: 30, fontWeight: '700' }}>{formatRupees(total)}</Text>
-      </View>
+      <HeroCard label={t('You owe across all shops')} amount={formatRupees(total)} />
       {error ? <Notice text={error} /> : null}
       {!khatas && !error ? <ActivityIndicator color={colors.blue} /> : null}
       {khatas?.length === 0 ? <Notice tone="info" text={t('No shop has added you to a khata yet.')} /> : null}
