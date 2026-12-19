@@ -16,8 +16,9 @@ const uuid = () =>
 
 /**
  * Every call returns the shared ApiResponse envelope; it never throws on API errors.
- * Pass `idempotencyKey` for money-moving POSTs and REUSE the same key when retrying,
- * otherwise a retry can create a second record.
+ * Pass `idempotencyKey` for money-moving POSTs. Reuse it only when retrying the same logical
+ * request (especially after a network/5xx failure where the result is uncertain). Treat API 4xx
+ * responses as final: after correcting input or starting a new attempt, generate a new key.
  */
 export async function api<T>(
   path: string,

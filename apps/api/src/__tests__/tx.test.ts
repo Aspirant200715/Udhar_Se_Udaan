@@ -6,6 +6,14 @@ import { withTxRetry } from '../lib/tx';
 import { hasDatabase } from './test-db';
 
 describe.skipIf(!hasDatabase)('transaction retries on Postgres', () => {
+  it('enforces the bounded transaction timeout', async () => {
+    const started = Date.now();
+    await expect(withTxRetry(async (tx) => {
+      await tx.$executeRaw`SELECT pg_sleep(10.5)`;
+    })).rejects.toMatchObject({ code: 'P2028' });
+    expect(Date.now() - started).toBeLessThan(12_000);
+  }, 15_000);
+
   it('retries an actual deadlock using a new transaction', async () => {
     const type = randomUUID();
     const [a, b] = await Promise.all([

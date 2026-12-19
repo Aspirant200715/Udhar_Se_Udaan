@@ -10,6 +10,15 @@ import { startIdempotencyCleanup } from './lib/idempotency';
 import { modules } from './modules';
 import type { AuthModuleOptions } from './modules/auth/routes';
 
+export function errorLogFields(err: Error, isProduction: boolean) {
+  const fields: { errorType: string; errorCode?: string; stack?: string } = {
+    errorType: err.name,
+    ...((err as Error & { code?: string }).code ? { errorCode: (err as Error & { code?: string }).code } : {}),
+  };
+  if (!isProduction && err.stack) fields.stack = err.stack;
+  return fields;
+}
+
 export type BuildAppOptions = {
   /** Send logs here instead of stdout (tests capture them to check nothing sensitive is logged). */
   logStream?: NodeJS.WritableStream;
@@ -56,7 +65,7 @@ export function buildApp(opts: BuildAppOptions = {}) {
         .status(ERROR_HTTP_STATUS[code])
         .send({ ok: false, error: { code, message: (err as Error).message }, requestId: req.id });
     }
-    req.log.error({ errorType: (err as Error).name, errorCode: (err as { code?: string }).code }, 'request failed');
+    req.log.error(errorLogFields(err as Error, cfg.NODE_ENV === 'production'), 'request failed');
     return reply.status(500).send({ ok: false, error: { code: 'INTERNAL', message: 'Something went wrong' }, requestId: req.id });
   });
 
