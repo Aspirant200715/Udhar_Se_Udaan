@@ -19,7 +19,7 @@ Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, messag
 | POST `/v1/ledger/entries` 🔑 | merchant | draft entry (`PENDING_CONFIRMATION`), body has `clientTxnId` | Karthikeya |
 | POST `/v1/ledger/entries/:id/confirm` | merchant | → `CONFIRMED`, updates outstanding | Karthikeya |
 | POST `/v1/ledger/entries/:id/reverse` 🔑 | merchant | reversal entry, reason required | Karthikeya |
-| POST `/v1/ledger/repayments` 🔑 | merchant | partial allowed, `OVERPAYMENT` if > outstanding | Karthikeya |
+| POST `/v1/ledger/repayments` 🔑 | merchant | full/partial, allocated oldest-first; atomic balance update; `OVERPAYMENT` above outstanding | Karthikeya |
 | GET `/v1/ledger/khata/:merchantCustomerId` | merchant (own) / customer (own) | entries + allocations | Karthikeya |
 | POST `/v1/ledger/entries/:id/ack` | customer (own) | `ACKNOWLEDGED` or `DISPUTED` | Karthikeya |
 | GET `/v1/intelligence/shortlist` | merchant | `CreditAssessment[]` with reasons | Karthikeya |
@@ -36,4 +36,4 @@ Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, messag
 | POST `/v1/payments/:id/settle` | internal | simulated settlement; duplicate call is a no-op | Aspirant |
 | POST `/v1/credit/account/repayments` 🔑 | customer | Postpaid repayment | Aspirant |
 | GET `/v1/merchants/me/payments` | merchant | Postpaid payments received + settlement status | Aspirant |
-| GET `/v1/ledger/consistency` | admin | recompute balances, report drift | Karthikeya |
+| GET `/v1/ledger/consistency` | admin | recompute khata and Postpaid account balances from source rows; report drift | Karthikeya |

@@ -1769,7 +1769,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
         "409":
-          description: REQUEST_IN_PROGRESS
+          description: CONFLICT, REQUEST_IN_PROGRESS
           content:
             application/json:
               schema:
