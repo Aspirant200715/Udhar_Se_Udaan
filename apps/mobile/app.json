@@ -43,9 +43,20 @@
       },
       "permissions": [
         "RECORD_AUDIO",
-        "CAMERA"
+        "CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.CAMERA"
       ],
       "softwareKeyboardLayoutMode": "resize"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "98f37a3d-9ace-4f8e-95c9-ddb32b079722"
+      }
+    },
+    "owner": "aspirant200715"
   }
 }
