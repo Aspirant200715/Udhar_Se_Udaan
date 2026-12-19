@@ -4,6 +4,12 @@
     "slug": "udhaar-se-udaan",
     "version": "0.1.0",
     "orientation": "portrait",
-    "platforms": ["android", "ios"]
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "plugins": [
+      "expo-secure-store"
+    ]
   }
 }

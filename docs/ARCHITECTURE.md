@@ -116,7 +116,9 @@ Draft entries are stored on the device with a client-generated `clientTxnId` and
 
 ## 8. Auth, security and privacy
 
-- Every route except `/health` and `/v1/auth/*` requires a JWT. Guards: `requireRole('MERCHANT')` and `requireOwnership` (merchant can only touch `MerchantCustomer` rows with its `merchantId`; customer only its own `customerId`). Enforced in the API, not just in the app.
+- Login is phone + **simulated** OTP (`DEV_OTP`, default `123456`; nothing is sent or logged). OTPs are single-use, expire after 5 minutes, lock after 5 wrong tries, and requests are rate-limited per phone. A customer a shop already added gets a login created and linked on first sign-in.
+- Routes are registered with `route(app, contract(method, path), handler)` from `apps/api/src/lib/route.ts`, which applies the guards for the route's `caller` from `packages/shared/src/routes.ts`, validates params/query/body with the shared zod schemas, wraps the `{ ok, data, requestId }` envelope, and (outside production) checks the response against the contract.
+- Every route except `/health` and `/v1/auth/*` requires a JWT (HS256 only, issuer/audience checked). Guards: `requireRole('MERCHANT')` and `requireOwnership` (merchant can only touch `MerchantCustomer` rows with its `merchantId`; customer only its own `customerId`). Enforced in the API, not just in the app.
 - Customers can never write lender assessments or approve offers; those run through internal service calls (simulation), not public endpoints.
 - Lender reads of khata data check for a `GRANTED` consent and write a `LENDER_DATA_READ` audit row. Revoking consent blocks new assessments immediately.
 - Zod validation on every body, 1 MB body limit, rate limit on auth and voice routes, logs redact tokens, OTPs and phone numbers. Secrets only from env (`.env.example`).

@@ -4,6 +4,10 @@ const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
 let token: string | null = null;
 export const setToken = (t: string | null) => { token = t; };
 
+let unauthenticatedListener: (() => void) | null = null;
+/** Called when the server rejects the current session (expired or revoked), so the app can log out. */
+export const onUnauthenticated = (cb: (() => void) | null) => { unauthenticatedListener = cb; };
+
 const uuid = () =>
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
     const r = (Math.random() * 16) | 0;
@@ -28,7 +32,9 @@ export async function api<T>(
       headers,
       body: init.body ? JSON.stringify(init.body) : undefined,
     });
-    return (await res.json()) as ApiResponse<T>;
+    const json = (await res.json()) as ApiResponse<T>;
+    if (!json.ok && json.error.code === 'UNAUTHENTICATED' && headers.Authorization) unauthenticatedListener?.();
+    return json;
   } catch {
     // Network failure: the request may or may not have reached the server. Retry with the same key.
     return { ok: false, error: { code: 'INTERNAL', message: 'Network error, will retry' }, requestId: headers[REQUEST_ID_HEADER]! };

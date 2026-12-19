@@ -17,6 +17,7 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@fastify/rate-limit": "^10.3.0",
     "@prisma/client": "^5.22.0",
     "@udaan/shared": "*",
     "fastify": "^5.1.0",

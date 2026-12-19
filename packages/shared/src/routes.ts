@@ -52,6 +52,9 @@ export const AuthSession = z.object({
   merchantId: Id.nullable(),
   customerId: Id.nullable(),
 });
+export type OtpRequestResult = z.infer<typeof OtpRequestResponse>;
+export type AuthSessionData = z.infer<typeof AuthSession>;
+
 export const MerchantMe = z.object({
   merchant: MerchantSchema,
   totals: z.object({

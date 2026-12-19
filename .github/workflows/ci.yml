@@ -13,7 +13,7 @@ jobs:
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://udaan:udaan@localhost:5432/udaan
-      JWT_SECRET: ci-secret
+      JWT_SECRET: ci-secret-at-least-16-chars
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
