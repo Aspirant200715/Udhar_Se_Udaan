@@ -296,10 +296,17 @@ const routes: FastifyPluginAsync = async (app) => {
       throw new AppError('OVERPAYMENT', 'Repayment exceeds the current khata outstanding balance');
     }
 
-    // Only active confirmed debt and allocations count. Historical allocations remain attached,
-    // but a reversed repayment or reversed udhaar restores capacity for a future repayment.
+    // Only active confirmed debt and allocations count. Increase adjustments are debt too, but
+    // linked reversal counters are excluded because reversing a repayment restores its allocation.
     const udhaars = await tx.ledgerEntry.findMany({
-      where: { merchantCustomerId: khata.id, type: 'UDHAAR', status: 'CONFIRMED' },
+      where: {
+        merchantCustomerId: khata.id,
+        status: 'CONFIRMED',
+        OR: [
+          { type: 'UDHAAR' },
+          { type: 'ADJUSTMENT', direction: 'INCREASE', reversesEntryId: null },
+        ],
+      },
       orderBy: [{ confirmedAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       select: {
         id: true,
@@ -426,12 +433,9 @@ const routes: FastifyPluginAsync = async (app) => {
       const committedPayments = account.payments
         .filter((payment) => payment.status === 'AUTHORIZED' || payment.status === 'SETTLED')
         .reduce((sum, payment) => sum + payment.amountPaise, 0);
-      const settledPayments = account.payments
-        .filter((payment) => payment.status === 'SETTLED')
-        .reduce((sum, payment) => sum + payment.amountPaise, 0);
       const repayments = account.repayments.reduce((sum, repayment) => sum + repayment.amountPaise, 0);
-      const computedAvailablePaise = account.limitPaise - committedPayments;
-      const computedOutstandingPaise = settledPayments - repayments;
+      const computedOutstandingPaise = committedPayments - repayments;
+      const computedAvailablePaise = account.limitPaise - computedOutstandingPaise;
       if (account.availablePaise !== computedAvailablePaise) {
         drift.push({
           entityType: 'PostpaidAccount', entityId: account.id, field: 'availablePaise',

@@ -69,7 +69,7 @@ export const ConfirmResult = z.object({ entry: LedgerEntrySchema, ...BalanceAfte
 export const ReverseResult = z.object({ reversed: LedgerEntrySchema, counterEntry: LedgerEntrySchema, ...BalanceAfter });
 export const RepaymentResult = z.object({
   entry: LedgerEntrySchema,
-  allocations: z.array(RepaymentAllocationSchema).describe('Which udhaar entries this repayment paid, oldest first'),
+  allocations: z.array(RepaymentAllocationSchema).describe('Eligible udhaar or increase-adjustment debt paid, oldest first; udhaarEntryId is the legacy target field name'),
   ...BalanceAfter,
 });
 export const KhataDetail = z.object({

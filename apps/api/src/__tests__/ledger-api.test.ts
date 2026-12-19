@@ -103,6 +103,14 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
   afterAll(async () => {
     await app?.close();
     const khataIds = [khataA, khataB, khataExtra].filter(Boolean);
+    if (customerA?.id) {
+      await prisma.postpaidRepayment.deleteMany({ where: { account: { customerId: customerA.id } } });
+      await prisma.paymentAttempt.deleteMany({ where: { account: { customerId: customerA.id } } });
+      await prisma.postpaidAccount.deleteMany({ where: { customerId: customerA.id } });
+      await prisma.creditOffer.deleteMany({ where: { customerId: customerA.id } });
+      await prisma.lenderAssessment.deleteMany({ where: { customerId: customerA.id } });
+      await prisma.consentRecord.deleteMany({ where: { customerId: customerA.id } });
+    }
     const entries = await prisma.ledgerEntry.findMany({
       where: { merchantCustomerId: { in: khataIds } },
       select: { id: true },
@@ -295,6 +303,34 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
     expect(clearBalance.json().data.outstandingPaise).toBe(0);
   });
 
+  it('allocates repayment against a confirmed increase adjustment without counting its reversal counter', async () => {
+    const adjustment = await createEntry({
+      type: 'ADJUSTMENT',
+      direction: 'INCREASE',
+      amountPaise: 10_000,
+      merchantCustomerId: khataExtra,
+    });
+    await post(`/v1/ledger/entries/${adjustment.id}/confirm`, {}, tokenA);
+
+    const repayment = await post('/v1/ledger/repayments', {
+      merchantCustomerId: khataExtra,
+      clientTxnId: `adjustment-repayment-${run}`,
+      amountPaise: 10_000,
+      source: 'MANUAL',
+    }, tokenA, `adjustment-repayment-key-${run}`);
+    expect(repayment.statusCode, repayment.body).toBe(200);
+    expect(repayment.json().data.allocations).toEqual([{ udhaarEntryId: adjustment.id, amountPaise: 10_000 }]);
+    expect(repayment.json().data.outstandingPaise).toBe(0);
+
+    const reverse = await post(`/v1/ledger/entries/${adjustment.id}/reverse`, {
+      clientTxnId: `reverse-adjustment-${run}`,
+      reason: 'Adjustment was recorded in error',
+    }, tokenA, `reverse-adjustment-key-${run}`);
+    expect(reverse.statusCode).toBe(422);
+    expect(reverse.json().error.code).toBe('OVERPAYMENT');
+    expect((await prisma.merchantCustomer.findUniqueOrThrow({ where: { id: khataExtra } })).outstandingPaise).toBe(0);
+  });
+
   it('allows only one of two concurrent repayments that together exceed outstanding', async () => {
     const debt = await createEntry({ amountPaise: 1_000, merchantCustomerId: khataExtra });
     await post(`/v1/ledger/entries/${debt.id}/confirm`, {}, tokenA);
@@ -338,6 +374,60 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
 
   it('reports no balance drift and restricts the consistency endpoint to admins', async () => {
     expect((await get('/v1/ledger/consistency', tokenA)).statusCode).toBe(403);
+    const now = new Date();
+    const consent = await prisma.consentRecord.create({
+      data: {
+        customerId: customerA.id,
+        purpose: 'LENDER_DATA_SHARE',
+        scope: ['khata_summary'],
+        status: 'GRANTED',
+        otpVerifiedAt: now,
+      },
+    });
+    const assessment = await prisma.lenderAssessment.create({
+      data: {
+        customerId: customerA.id,
+        consentId: consent.id,
+        decision: 'APPROVED',
+        limitPaise: 100_000,
+        reasons: { test: 'consistency-repaid-account' },
+      },
+    });
+    const offer = await prisma.creditOffer.create({
+      data: {
+        customerId: customerA.id,
+        lenderAssessmentId: assessment.id,
+        status: 'ACCEPTED',
+        limitPaise: 100_000,
+        kfs: { test: true },
+        kfsVersion: 'test',
+        expiresAt: new Date(now.getTime() + 60_000),
+        acceptedAt: now,
+      },
+    });
+    const account = await prisma.postpaidAccount.create({
+      data: {
+        customerId: customerA.id,
+        offerId: offer.id,
+        limitPaise: 100_000,
+        availablePaise: 100_000,
+        outstandingPaise: 0,
+      },
+    });
+    const payment = await prisma.paymentAttempt.create({
+      data: {
+        accountId: account.id,
+        merchantId: merchantA.id,
+        clientTxnId: `settled-purchase-${run}`,
+        amountPaise: 30_000,
+        status: 'SETTLED',
+      },
+    });
+    const accountRepayment = await prisma.postpaidRepayment.create({
+      data: { accountId: account.id, clientTxnId: `postpaid-repayment-${run}`, amountPaise: 30_000 },
+    });
+    expect(payment.amountPaise).toBe(accountRepayment.amountPaise);
+
     await prisma.merchantCustomer.update({
       where: { id: khataA },
       data: { outstandingPaise: { increment: 1 } },
@@ -358,8 +448,15 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
     const response = await get('/v1/ledger/consistency', adminToken);
     expect(response.statusCode, response.body).toBe(200);
     expect(response.json().data.checkedKhatas).toBeGreaterThanOrEqual(3);
-    expect(response.json().data.checkedAccounts).toBeGreaterThanOrEqual(0);
+    expect(response.json().data.checkedAccounts).toBeGreaterThanOrEqual(1);
     expect(response.json().data.drift).toEqual([]);
+
+    await prisma.postpaidRepayment.delete({ where: { id: accountRepayment.id } });
+    await prisma.paymentAttempt.delete({ where: { id: payment.id } });
+    await prisma.postpaidAccount.delete({ where: { id: account.id } });
+    await prisma.creditOffer.delete({ where: { id: offer.id } });
+    await prisma.lenderAssessment.delete({ where: { id: assessment.id } });
+    await prisma.consentRecord.delete({ where: { id: consent.id } });
   });
 
   it('serializes confirm-versus-reverse races and rejects confirming a reversed entry', async () => {

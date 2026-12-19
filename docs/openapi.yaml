@@ -1728,7 +1728,7 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/RepaymentAllocation"
-                        description: Which udhaar entries this repayment paid, oldest first
+                        description: Eligible udhaar or increase-adjustment debt paid, oldest first; udhaarEntryId is the legacy target field name
                       outstandingPaise:
                         type: integer
                         minimum: 0
