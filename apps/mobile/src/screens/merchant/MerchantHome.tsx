@@ -456,7 +456,7 @@ export default function MerchantHome() {
                     </View>
                     <View style={s.card}>
                       <Text style={s.cardTitle}>{t('Record a repayment')}</Text>
-                      <TextInput value={repaymentText} onChangeText={setRepaymentText} keyboardType="decimal-pad" placeholder={t('Amount in ₹')} style={s.input} accessibilityLabel={t('Repayment amount in rupees')} />
+                      <TextInput value={repaymentText} onChangeText={setRepaymentText} returnKeyType="done" onSubmitEditing={recordDetailRepayment} keyboardType="decimal-pad" placeholder={t('Amount in ₹')} style={s.input} accessibilityLabel={t('Repayment amount in rupees')} />
                       <ActionButton label={write.busy ? t('Saving…') : t('Record repayment')} busy={write.busy} onPress={recordDetailRepayment} />
                       {write.error ? <RetryNotice message={write.error} retry={write.retry} /> : null}
                     </View>
@@ -483,7 +483,7 @@ export default function MerchantHome() {
                     <Text style={s.cardTitle}>{t('New customer')}</Text>
                     <TextInput value={newCustomerName} onChangeText={setNewCustomerName} placeholder={t('Full name')} style={s.input} accessibilityLabel={t('Full name')} />
                     <TextInput value={newCustomerDisplayName} onChangeText={setNewCustomerDisplayName} placeholder={t('Name in your khata (e.g. Sunita didi)')} style={s.input} accessibilityLabel={t('Name in your khata')} />
-                    <TextInput value={newCustomerPhone} onChangeText={setNewCustomerPhone} placeholder="+91 98765 43210" keyboardType="phone-pad" style={s.input} accessibilityLabel={t('Mobile number')} />
+                    <TextInput value={newCustomerPhone} onChangeText={setNewCustomerPhone} returnKeyType="done" onSubmitEditing={createCustomer} placeholder="+91 98765 43210" keyboardType="phone-pad" style={s.input} accessibilityLabel={t('Mobile number')} />
                     <ActionButton label={write.busy ? t('Saving…') : t('Create khata')} busy={write.busy} onPress={createCustomer} />
                     {write.error ? <RetryNotice message={write.error} retry={write.retry} /> : null}
                   </View>

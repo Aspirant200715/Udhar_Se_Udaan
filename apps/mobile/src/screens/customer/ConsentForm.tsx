@@ -59,6 +59,8 @@ export function ConsentForm(props: ConsentFormProps) {
           <TextInput
             testID="consent-otp"
             editable={!props.locked}
+            returnKeyType="done"
+            onSubmitEditing={() => { if (canSubmit) props.onSubmit(); }}
             value={props.otp}
             onChangeText={(value: string) => props.onOtpChange(value.replace(/\D/g, '').slice(0, 6))}
             keyboardType="number-pad"
