@@ -232,16 +232,17 @@ model ConsentRecord {
 }
 
 model LenderAssessment {
-  id         String         @id @default(uuid())
-  customerId String
-  customer   Customer       @relation(fields: [customerId], references: [id])
-  consentId  String
-  consent    ConsentRecord  @relation(fields: [consentId], references: [id])
-  decision   LenderDecision
-  limitPaise Int
-  reasons    Json
-  createdAt  DateTime       @default(now())
-  offer      CreditOffer?
+  id           String         @id @default(uuid())
+  customerId   String
+  customer     Customer       @relation(fields: [customerId], references: [id])
+  consentId    String
+  consent      ConsentRecord  @relation(fields: [consentId], references: [id])
+  decision     LenderDecision
+  limitPaise   Int
+  reasons      Json
+  rulesVersion String // e.g. simulated-lender-v1; which rule set produced this decision
+  createdAt    DateTime       @default(now())
+  offer        CreditOffer?
 }
 
 model CreditOffer {

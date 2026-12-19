@@ -420,6 +420,7 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
         customerId: customerA.id,
         consentId: consent.id,
         decision: 'APPROVED',
+        rulesVersion: 'simulated-lender-v1',
         limitPaise: 100_000,
         reasons: { test: 'consistency-repaid-account' },
       },

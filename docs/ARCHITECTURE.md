@@ -146,7 +146,13 @@ Draft entries and offline-created customers are stored in the merchant app's SQL
   - more than 2 disputes → `REFER`
   - otherwise `APPROVED` with a ₹250–₹1,000 limit built from listed bonuses
 
-  The request body carries only `consentId`, so the client can't set the decision or the limit.
+  The request body carries only `consentId`, so the client can't set the decision or the limit. Each assessment stores the `rulesVersion` that produced it.
+- **Offers and activation** (`apps/api/src/modules/credit`):
+  - **Creating an offer.** An `APPROVED` assessment creates a `CreditOffer` in the same transaction through `createOfferForAssessment(tx, …)`. The offer stores its Key Fact Statement and expires after 7 days. The KFS is fixed when the offer is created. Its `kfsVersion` is `kfs-v1-<hash of the terms>`, so any change to the terms makes a new version.
+  - **One open offer.** A new approval supersedes the customer's open offer: the old one becomes `EXPIRED` with an audit reason of `SUPERSEDED`. A customer who already has an account gets no new offer.
+  - **Accepting.** The request locks the `Customer` row, so all accepts by one customer run one at a time. It requires the exact `kfsVersion` the customer was shown (otherwise `CONFLICT`) and returns `CONFLICT` if the customer already has an account. It then runs `UPDATE "CreditOffer" ... WHERE status = 'OFFERED' AND "expiresAt" > now()` against the database clock and creates the `PostpaidAccount` in the same transaction. Zero rows updated means `OFFER_EXPIRED` and no account. The unique `PostpaidAccount.customerId` and `offerId` are the backstop; a violation maps to `CONFLICT`. The accepted KFS version is recorded in the `CREDIT_OFFER_ACCEPTED` audit row.
+  - **Expiry.** A job runs every minute and marks `OFFERED` offers whose `expiresAt` has passed as `EXPIRED` (`FOR UPDATE SKIP LOCKED`, 500 per run, one audit row each). Reads report such offers as `EXPIRED` even before the job runs.
+  - **Due date.** `dueDate` stays `null` until billing arrives with payments (#13).
 - Zod validation on every body, 1 MB body limit, rate limit on auth and voice routes, logs redact tokens, OTPs and phone numbers. Secrets only from env (`.env.example`).
 - Scoring never uses gender, caste, religion or similar. Thin history gives `INSUFFICIENT_EVIDENCE`, not a low score.
 

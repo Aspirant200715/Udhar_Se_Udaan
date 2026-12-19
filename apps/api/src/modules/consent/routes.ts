@@ -8,8 +8,9 @@ import { AppError } from '../../lib/errors';
 import { contract, route } from '../../lib/route';
 import { withTxRetry } from '../../lib/tx';
 import type { AuthModuleOptions } from '../auth/routes';
+import { createOfferForAssessment } from '../credit/service';
 import { getCustomerRepaymentFeatures } from '../intelligence/service';
-import { simulateLender } from './lender';
+import { LENDER_RULES_VERSION, simulateLender } from './lender';
 
 // Owner: @Aspirant200715 · Issue #11
 // Consent grant/revoke and the consent-gated simulated lender assessment.
@@ -88,7 +89,10 @@ const routes: FastifyPluginAsync<AuthModuleOptions> = async (app, opts) => {
     const khatas = await getCustomerRepaymentFeatures(tx, customerId, new Date());
     const result = simulateLender(khatas);
     const assessment = await tx.lenderAssessment.create({
-      data: { customerId, consentId: consent.id, decision: result.decision, limitPaise: result.limitPaise, reasons: result.reasons },
+      data: {
+        customerId, consentId: consent.id, decision: result.decision, limitPaise: result.limitPaise,
+        reasons: result.reasons, rulesVersion: LENDER_RULES_VERSION,
+      },
     });
     await audit(tx, 'LENDER_DATA_READ', { type: 'ConsentRecord', id: consent.id }, {
       lenderAssessmentId: assessment.id,
@@ -96,6 +100,8 @@ const routes: FastifyPluginAsync<AuthModuleOptions> = async (app, opts) => {
       khataCount: khatas.length,
       decision: result.decision,
     }, req);
+    // Approval (lender) creates an offer; acceptance and activation are separate customer steps (#12).
+    if (result.decision === 'APPROVED') await createOfferForAssessment(tx, assessment, req);
     return toAssessment(assessment);
   });
 };
@@ -147,6 +153,7 @@ function toAssessment(row: AssessmentRow): LenderAssessment {
     decision: row.decision,
     limitPaise: row.limitPaise,
     reasons: row.reasons as string[],
+    rulesVersion: row.rulesVersion,
     simulated: true,
     createdAt: row.createdAt.toISOString(),
   };
