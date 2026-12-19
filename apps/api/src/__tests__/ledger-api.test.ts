@@ -139,7 +139,9 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
     };
     const response = await post('/v1/ledger/entries', body, tokenA, `idem-${randomUUID()}`);
     expect(response.statusCode, response.body).toBe(200);
-    return response.json().data as { id: string; status: string; amountPaise: number; direction: string | null };
+    return response.json().data as {
+      id: string; status: string; amountPaise: number; direction: string | null; createdAt: string;
+    };
   }
 
   it('provides own merchant profile and paged/searchable khata lists', async () => {
@@ -156,10 +158,11 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
 
     const firstPage = await get('/v1/merchants/me/customers?limit=1', tokenA);
     expect(firstPage.json().data.items).toHaveLength(1);
+    expect(firstPage.json().data.items[0].id).toBe(khataA);
     expect(firstPage.json().data.nextCursor).toBeTruthy();
     const secondPage = await get(`/v1/merchants/me/customers?limit=1&cursor=${firstPage.json().data.nextCursor}`, tokenA);
     expect(secondPage.json().data.items).toHaveLength(1);
-    expect(secondPage.json().data.items[0].id).not.toBe(firstPage.json().data.items[0].id);
+    expect(secondPage.json().data.items[0].id).toBe(khataExtra);
     expect(secondPage.json().data.nextCursor).toBeNull();
   });
 
@@ -186,11 +189,15 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
       amountPaise: 345,
       source: 'MANUAL',
     };
-    const first = await post('/v1/ledger/entries', body, tokenA, `offline-key-${run}`);
-    const retry = await post('/v1/ledger/entries', body, tokenA, `offline-retry-${run}`);
-    expect(first.statusCode).toBe(200);
-    expect(retry.statusCode).toBe(200);
-    expect(retry.json().data.id).toBe(first.json().data.id);
+    const parallel = await Promise.all([0, 1, 2, 3].map((index) =>
+      post('/v1/ledger/entries', body, tokenA, `offline-key-${run}-${index}`),
+    ));
+    expect(parallel.map((response) => response.statusCode)).toEqual([200, 200, 200, 200]);
+    const createdId = parallel[0]!.json().data.id;
+    expect(parallel.map((response) => response.json().data.id)).toEqual([createdId, createdId, createdId, createdId]);
+    expect(await prisma.auditLog.count({
+      where: { entityId: createdId, action: 'LEDGER_DRAFT_CREATED' },
+    })).toBe(1);
     const conflict = await post('/v1/ledger/entries', { ...body, amountPaise: 346 }, tokenA, `offline-conflict-${run}`);
     expect(conflict.statusCode).toBe(409);
     expect(conflict.json().error.code).toBe('CONFLICT');
@@ -248,14 +255,34 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
     }, tokenA, `reverse-second-${run}`)).statusCode).toBe(422);
   });
 
-  it('reverses a repayment with an increasing adjustment and preserves allocation history', async () => {
-    const udhaar = await createEntry({ amountPaise: 8_000 });
+  it('returns CONFLICT and rolls back a reversal if its clientTxnId was already used', async () => {
+    const original = await createEntry({ amountPaise: 2_000 });
+    await post(`/v1/ledger/entries/${original.id}/confirm`, {}, tokenA);
+    const balanceBefore = (await prisma.merchantCustomer.findUniqueOrThrow({ where: { id: khataA } })).outstandingPaise;
+    const usedTxnId = `existing-entry-${run}`;
+    await createEntry({ amountPaise: 100, clientTxnId: usedTxnId });
+
+    const response = await post(`/v1/ledger/entries/${original.id}/reverse`, {
+      clientTxnId: usedTxnId, reason: 'Try to reuse an existing transaction ID',
+    }, tokenA, `duplicate-counter-key-${run}`);
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.code).toBe('CONFLICT');
+    expect(response.json().error.message).toMatch(/clientTxnId is already used/);
+    expect(await prisma.ledgerEntry.findUniqueOrThrow({
+      where: { id: original.id }, select: { status: true, reversedBy: { select: { id: true } } },
+    })).toEqual({ status: 'CONFIRMED', reversedBy: null });
+    expect((await prisma.merchantCustomer.findUniqueOrThrow({ where: { id: khataA } })).outstandingPaise).toBe(balanceBefore);
+    expect(await prisma.auditLog.count({ where: { entityId: original.id, action: 'LEDGER_ENTRY_REVERSED' } })).toBe(0);
+  });
+
+  it('rejects reversal while a udhaar is partly repaid, then reverses repayment and udhaar in order', async () => {
+    const udhaar = await createEntry({ amountPaise: 8_000, merchantCustomerId: khataExtra });
     await post(`/v1/ledger/entries/${udhaar.id}/confirm`, {}, tokenA);
-    const originalBalance = (await prisma.merchantCustomer.findUniqueOrThrow({ where: { id: khataA } })).outstandingPaise;
+    const originalBalance = 8_000;
     const repayment = await prisma.$transaction(async (tx) => {
       const row = await tx.ledgerEntry.create({
         data: {
-          merchantCustomerId: khataA,
+          merchantCustomerId: khataExtra,
           clientTxnId: `repay-to-reverse-${run}`,
           type: 'REPAYMENT',
           amountPaise: 2_000,
@@ -267,9 +294,18 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
         },
       });
       await tx.repaymentAllocation.create({ data: { repaymentEntryId: row.id, udhaarEntryId: udhaar.id, amountPaise: 2_000 } });
-      await tx.merchantCustomer.update({ where: { id: khataA }, data: { outstandingPaise: { decrement: 2_000 } } });
+      await tx.merchantCustomer.update({ where: { id: khataExtra }, data: { outstandingPaise: { decrement: 2_000 } } });
       return row;
     });
+
+    const blocked = await post(`/v1/ledger/entries/${udhaar.id}/reverse`, {
+      clientTxnId: `reverse-udhaar-first-${run}`, reason: 'Reverse before its repayment',
+    }, tokenA, `reverse-udhaar-first-key-${run}`);
+    expect(blocked.statusCode).toBe(422);
+    expect(blocked.json().error.message).toMatch(/Reverse repayments against this udhaar first/);
+    expect((await prisma.ledgerEntry.findUniqueOrThrow({ where: { id: udhaar.id } })).status).toBe('CONFIRMED');
+    expect((await prisma.merchantCustomer.findUniqueOrThrow({ where: { id: khataExtra } })).outstandingPaise).toBe(6_000);
+
     const response = await post(`/v1/ledger/entries/${repayment.id}/reverse`, {
       clientTxnId: `reverse-repayment-${run}`, reason: 'Repayment was entered in error',
     }, tokenA, `reverse-repayment-key-${run}`);
@@ -280,6 +316,12 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
     expect(response.json().data.outstandingPaise).toBe(originalBalance);
     expect(await prisma.repaymentAllocation.count({ where: { repaymentEntryId: repayment.id } })).toBe(1);
     expect((await prisma.ledgerEntry.findUniqueOrThrow({ where: { id: repayment.id } })).status).toBe('REVERSED');
+
+    const udhaarReversal = await post(`/v1/ledger/entries/${udhaar.id}/reverse`, {
+      clientTxnId: `reverse-udhaar-${run}`, reason: 'Now the repayment is reversed',
+    }, tokenA, `reverse-udhaar-key-${run}`);
+    expect(udhaarReversal.statusCode, udhaarReversal.body).toBe(200);
+    expect(udhaarReversal.json().data.outstandingPaise).toBe(0);
   });
 
   it('rejects an adjustment that would make the cached balance negative', async () => {
@@ -321,6 +363,25 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
     expect(myKhatas.statusCode).toBe(200);
     expect(myKhatas.json().data.map((item: { merchantCustomerId: string }) => item.merchantCustomerId).sort()).toEqual([khataA, khataB].sort());
     expect(myKhatas.json().data.find((item: { merchantCustomerId: string }) => item.merchantCustomerId === khataA).pendingAckCount).toBeGreaterThan(0);
+  });
+
+  it('hides unconfirmed drafts from customers without advancing their visible cursor or lastEntryAt', async () => {
+    const before = await get(`/v1/ledger/khata/${khataA}`, customerTokenA);
+    expect(before.statusCode).toBe(200);
+    const draft = await createEntry({ clientTxnId: `customer-hidden-draft-${run}` });
+
+    const customerView = await get(`/v1/ledger/khata/${khataA}`, customerTokenA);
+    expect(customerView.statusCode, customerView.body).toBe(200);
+    expect(customerView.json().data.entries.some((entry: { id: string }) => entry.id === draft.id)).toBe(false);
+    expect(customerView.json().data.khata.lastEntryAt).toBe(before.json().data.khata.lastEntryAt);
+    const hiddenCursor = await get(`/v1/ledger/khata/${khataA}?cursor=${draft.id}`, customerTokenA);
+    expect(hiddenCursor.statusCode).toBe(400);
+
+    const merchantView = await get(`/v1/ledger/khata/${khataA}`, tokenA);
+    expect(merchantView.statusCode).toBe(200);
+    expect(merchantView.json().data.entries.some((entry: { id: string; status: string }) =>
+      entry.id === draft.id && entry.status === 'PENDING_CONFIRMATION')).toBe(true);
+    expect(merchantView.json().data.khata.lastEntryAt).toBe(draft.createdAt);
   });
 
   it('shows khata access boundaries and rejects a merchant posting to another merchant’s khata', async () => {

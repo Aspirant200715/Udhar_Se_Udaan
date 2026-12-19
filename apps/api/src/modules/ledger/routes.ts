@@ -1,4 +1,4 @@
-import type { Prisma, LedgerEntry as LedgerEntryModel, MerchantCustomer as MerchantCustomerModel } from '@prisma/client';
+import { Prisma, type LedgerEntry as LedgerEntryModel, type MerchantCustomer as MerchantCustomerModel } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
 import { MAX_PAISE, type LedgerEntry as LedgerEntryContract } from '@udaan/shared';
 import { audit } from '../../lib/audit';
@@ -57,7 +57,7 @@ function requireMerchantKhata(entry: EntryWithKhata, userId: string) {
   if (entry.merchantCustomer.merchant.userId !== userId) throw new AppError('FORBIDDEN', 'This khata belongs to another merchant');
 }
 
-async function changeBalance(tx: Tx, khataId: string, delta: number) {
+async function changeBalance(tx: Tx, khataId: string, delta: number, negativeBalanceMessage?: string) {
   if (delta === 0) {
     const row = await tx.merchantCustomer.findUnique({ where: { id: khataId }, select: { outstandingPaise: true } });
     if (!row) throw new AppError('NOT_FOUND', 'Khata not found');
@@ -74,7 +74,9 @@ async function changeBalance(tx: Tx, khataId: string, delta: number) {
     data: { outstandingPaise: { increment: delta }, version: { increment: 1 } },
   });
   if (updated.count !== 1) {
-    if (delta < 0) throw new AppError('OVERPAYMENT', 'This change would make the khata balance negative');
+    if (delta < 0) {
+      throw new AppError('OVERPAYMENT', negativeBalanceMessage ?? 'This change would make the khata balance negative');
+    }
     throw new AppError('CONFLICT', 'Khata balance exceeds the supported range');
   }
   const khata = await tx.merchantCustomer.findUniqueOrThrow({ where: { id: khataId }, select: { outstandingPaise: true } });
@@ -103,17 +105,21 @@ const routes: FastifyPluginAsync = async (app) => {
       transcript: body.transcript ?? null,
       createdByUserId: auth.userId,
     };
-    const entry = await tx.ledgerEntry.upsert({
+    const created = await tx.ledgerEntry.createMany({
+      data,
+      skipDuplicates: true,
+    });
+    const entry = await tx.ledgerEntry.findUniqueOrThrow({
       where: { merchantCustomerId_clientTxnId: { merchantCustomerId: khata.id, clientTxnId: body.clientTxnId } },
-      create: data,
-      update: {},
     });
     const matches = entry.type === data.type && entry.amountPaise === data.amountPaise &&
       entry.direction === data.direction && entry.source === data.source && entry.transcript === data.transcript;
     if (!matches) throw new AppError('CONFLICT', 'clientTxnId was already used for a different ledger entry');
-    await audit(tx, 'LEDGER_DRAFT_CREATED', { type: 'LedgerEntry', id: entry.id }, {
-      merchantCustomerId: khata.id, entryType: entry.type, amountPaise: entry.amountPaise,
-    }, req);
+    if (created.count === 1) {
+      await audit(tx, 'LEDGER_DRAFT_CREATED', { type: 'LedgerEntry', id: entry.id }, {
+        merchantCustomerId: khata.id, entryType: entry.type, amountPaise: entry.amountPaise,
+      }, req);
+    }
     return toEntry(entry);
   }, {
     authorize: async ({ req, body }) => {
@@ -162,29 +168,44 @@ const routes: FastifyPluginAsync = async (app) => {
 
     const adjustment = reversalAdjustment(entry);
     const reverseDelta = -balanceDelta(entry);
-    const balance = await changeBalance(tx, entry.merchantCustomerId, reverseDelta);
+    const balance = await changeBalance(
+      tx,
+      entry.merchantCustomerId,
+      reverseDelta,
+      entry.type === 'UDHAAR'
+        ? 'Reverse repayments against this udhaar first; otherwise they would become an advance'
+        : undefined,
+    );
     const now = new Date();
     const updated = await tx.ledgerEntry.updateMany({
       where: { id: entry.id, status: 'CONFIRMED', reversedBy: null },
       data: { status: 'REVERSED' },
     });
     if (updated.count !== 1) throw new AppError('CONFLICT', 'Entry was reversed by another request');
-    const counter = await tx.ledgerEntry.create({
-      data: {
-        merchantCustomerId: entry.merchantCustomerId,
-        clientTxnId: body!.clientTxnId,
-        type: 'ADJUSTMENT',
-        amountPaise: adjustment.amountPaise,
-        direction: adjustment.direction,
-        status: 'CONFIRMED',
-        customerAck: 'PENDING',
-        source: 'MANUAL',
-        transcript: body!.reason,
-        reversesEntryId: entry.id,
-        createdByUserId: auth.userId,
-        confirmedAt: now,
-      },
-    });
+    let counter: LedgerEntryModel;
+    try {
+      counter = await tx.ledgerEntry.create({
+        data: {
+          merchantCustomerId: entry.merchantCustomerId,
+          clientTxnId: body!.clientTxnId,
+          type: 'ADJUSTMENT',
+          amountPaise: adjustment.amountPaise,
+          direction: adjustment.direction,
+          status: 'CONFIRMED',
+          customerAck: 'PENDING',
+          source: 'MANUAL',
+          transcript: null,
+          reversesEntryId: entry.id,
+          createdByUserId: auth.userId,
+          confirmedAt: now,
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new AppError('CONFLICT', 'clientTxnId is already used for another ledger entry');
+      }
+      throw error;
+    }
     await audit(tx, 'LEDGER_ENTRY_REVERSED', { type: 'LedgerEntry', id: entry.id }, {
       counterEntryId: counter.id, reason: body!.reason, amountPaise: entry.amountPaise,
     }, req);
@@ -242,11 +263,23 @@ const routes: FastifyPluginAsync = async (app) => {
   route(app, contract('GET', '/v1/ledger/khata/:merchantCustomerId'), async ({ req, params, query }) => {
     const auth = authOf(req);
     await assertKhataAccess(auth, params!.merchantCustomerId);
+    const visibleEntryWhere = {
+      merchantCustomerId: params!.merchantCustomerId,
+      ...(auth.role === 'CUSTOMER' ? { status: { not: 'PENDING_CONFIRMATION' as const } } : {}),
+    };
+    if (query!.cursor) {
+      const cursor = await prisma.ledgerEntry.findFirst({
+        where: { ...visibleEntryWhere, id: query!.cursor },
+        select: { id: true },
+      });
+      if (!cursor) throw new AppError('VALIDATION_FAILED', 'Entry cursor is not visible in this khata');
+    }
     const khata = await prisma.merchantCustomer.findUnique({
       where: { id: params!.merchantCustomerId },
       include: {
         customer: { select: { name: true, phone: true } },
         entries: {
+          where: visibleEntryWhere,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           ...(query!.cursor ? { cursor: { id: query!.cursor }, skip: 1 } : {}),
           take: query!.limit + 1,
@@ -255,18 +288,13 @@ const routes: FastifyPluginAsync = async (app) => {
       },
     });
     if (!khata) throw new AppError('NOT_FOUND', 'Khata not found');
-    if (query!.cursor && !khata.entries.length && !(await prisma.ledgerEntry.findFirst({
-      where: { id: query!.cursor, merchantCustomerId: khata.id }, select: { id: true },
-    }))) {
-      throw new AppError('VALIDATION_FAILED', 'Entry cursor is not in this khata');
-    }
     const hasMore = khata.entries.length > query!.limit;
     const entries = khata.entries.slice(0, query!.limit).map((entry) => ({
       ...toEntry(entry),
       allocations: entry.allocationsAsRepayment.map(({ udhaarEntryId, amountPaise }) => ({ udhaarEntryId, amountPaise })),
     }));
     const latestEntry = await prisma.ledgerEntry.findFirst({
-      where: { merchantCustomerId: khata.id },
+      where: visibleEntryWhere,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: { createdAt: true },
     });
