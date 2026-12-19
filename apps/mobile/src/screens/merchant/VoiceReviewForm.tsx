@@ -1,4 +1,6 @@
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useI18n } from '../../i18n';
+import { Text, TextInput } from '../../ui/Text';
 import { LedgerEntryType, type MerchantCustomer, type VoiceExtraction } from '@udaan/shared';
 import { colors } from '../../ui/theme';
 
@@ -31,6 +33,7 @@ export function VoiceReviewForm({
   onTypeChange,
   onConfirm,
 }: Props) {
+  const { t } = useI18n();
   const candidateIds = new Set(extraction?.candidates.map((candidate) => candidate.merchantCustomerId) ?? []);
   const suggested = customers.filter((customer) => candidateIds.has(customer.id));
   const otherCustomers = customers.filter((customer) => !candidateIds.has(customer.id));
@@ -43,21 +46,21 @@ export function VoiceReviewForm({
 
   return (
     <View style={s.card}>
-      <Text style={s.cardTitle}>Review before saving / सेव करने से पहले जाँचें</Text>
+      <Text style={s.cardTitle}>{t('Check before saving')}</Text>
       {extraction ? (
         <>
-          <Text style={s.caption}>Transcript · {extraction.language}</Text>
+          <Text style={s.caption}>{t('What we heard')}</Text>
           <Text style={s.transcript}>{extraction.transcript}</Text>
           <Text style={[s.caption, extraction.confidence < 0.7 && s.warningText]}>
-            Confidence {Math.round(extraction.confidence * 100)}%{extraction.confidence < 0.7 ? ' · Manual review required' : ''}
+            {t('Confidence {pct}%', { pct: Math.round(extraction.confidence * 100) })}{extraction.confidence < 0.7 ? ` · ${t('Manual review required')}` : ''}
           </Text>
         </>
       ) : null}
-      <Text style={s.fieldLabel}>Customer / ग्राहक</Text>
+      <Text style={s.fieldLabel}>{t('Customer')}</Text>
       <Text style={s.selectedCustomer}>
-        {selectedName ?? 'Select a khata below / नीचे चुनें'}
+        {selectedName ?? t('Pick a customer below')}
       </Text>
-      {suggested.length ? <Text style={s.caption}>Suggested matches / मिलते-जुलते नाम</Text> : null}
+      {suggested.length ? <Text style={s.caption}>{t('Best matches first')}</Text> : null}
       <View style={s.customerList}>
         {[...suggested, ...availableCandidates, ...otherCustomers].map((customer) => {
           const selected = customer.id === customerId;
@@ -74,19 +77,19 @@ export function VoiceReviewForm({
           );
         })}
       </View>
-      <Text style={s.fieldLabel}>Amount (₹) / राशि</Text>
+      <Text style={s.fieldLabel}>{t('Amount (₹)')}</Text>
       <TextInput
         value={amountText}
         onChangeText={onAmountChange}
         placeholder="340"
         keyboardType="decimal-pad"
         style={s.input}
-        accessibilityLabel="Amount in rupees"
+        accessibilityLabel={t('Amount in rupees')}
       />
-      <Text style={s.fieldLabel}>Transaction / लेन-देन</Text>
+      <Text style={s.fieldLabel}>{t('Type')}</Text>
       <View style={s.row}>
-        <Pill label="Udhaar / उधार" active={entryType === LedgerEntryType.UDHAAR} onPress={() => onTypeChange(LedgerEntryType.UDHAAR)} />
-        <Pill label="Repayment / वापसी" active={entryType === LedgerEntryType.REPAYMENT} onPress={() => onTypeChange(LedgerEntryType.REPAYMENT)} />
+        <Pill label={t('Udhaar (credit given)')} active={entryType === LedgerEntryType.UDHAAR} onPress={() => onTypeChange(LedgerEntryType.UDHAAR)} />
+        <Pill label={t('Repayment')} active={entryType === LedgerEntryType.REPAYMENT} onPress={() => onTypeChange(LedgerEntryType.REPAYMENT)} />
       </View>
       <Pressable
         onPress={onConfirm}
@@ -95,12 +98,12 @@ export function VoiceReviewForm({
         accessibilityState={{ busy, disabled: busy }}
         style={[s.actionButton, busy && s.disabled]}
       >
-        <Text style={s.actionButtonText}>{busy ? 'Saving… / सेव हो रहा है…' : 'Confirm transaction / पुष्टि करें'}</Text>
+        <Text style={s.actionButtonText}>{busy ? t('Saving…') : t('Confirm transaction')}</Text>
       </Pressable>
       {error ? (
         <View style={s.errorBox}>
           <Text style={s.errorText}>{error}</Text>
-          {retry ? <Pressable onPress={retry} accessibilityRole="button"><Text style={s.link}>Retry / फिर कोशिश करें</Text></Pressable> : null}
+          {retry ? <Pressable onPress={retry} accessibilityRole="button"><Text style={s.link}>{t('Retry')}</Text></Pressable> : null}
         </View>
       ) : null}
     </View>
@@ -116,28 +119,28 @@ function Pill({ label, active, onPress }: { label: string; active: boolean; onPr
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
-  cardTitle: { color: colors.navy, fontWeight: '800', fontSize: 17 },
+  card: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 14, padding: 16, gap: 10 },
+  cardTitle: { color: colors.navy, fontWeight: '600', fontSize: 16 },
   caption: { color: colors.muted, fontSize: 12 },
-  transcript: { color: colors.ink, fontSize: 17, lineHeight: 24 },
-  warningText: { color: colors.danger, fontWeight: '700' },
-  fieldLabel: { color: colors.ink, fontWeight: '700', fontSize: 14, marginTop: 4 },
-  selectedCustomer: { color: colors.navy, fontWeight: '700' },
+  transcript: { color: colors.ink, fontSize: 17, lineHeight: 24, fontWeight: '500' },
+  warningText: { color: colors.warning, fontWeight: '600' },
+  fieldLabel: { color: colors.muted, fontWeight: '500', fontSize: 13, marginTop: 6 },
+  selectedCustomer: { color: colors.navy, fontWeight: '600', fontSize: 15 },
   customerList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  customerChip: { borderWidth: 1, borderColor: colors.line, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 },
-  customerChipSelected: { borderColor: colors.blue, backgroundColor: '#EAF4FB' },
+  customerChip: { borderWidth: 1, borderColor: colors.line, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.white },
+  customerChipSelected: { borderColor: colors.blue, backgroundColor: colors.blueSoft },
   customerChipText: { color: colors.ink, fontSize: 13 },
-  customerChipTextSelected: { color: colors.blue, fontWeight: '700' },
-  input: { minHeight: 48, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, color: colors.ink },
+  customerChipTextSelected: { color: colors.blue, fontWeight: '600' },
+  input: { minHeight: 48, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 14, color: colors.ink, fontSize: 16 },
   row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  pill: { borderRadius: 20, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.white },
+  pill: { borderRadius: 18, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.white },
   pillActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  pillText: { color: colors.ink, fontSize: 13, fontWeight: '600' },
+  pillText: { color: colors.ink, fontSize: 13, fontWeight: '500' },
   pillTextActive: { color: colors.white },
-  actionButton: { minHeight: 48, borderRadius: 12, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10 },
-  actionButtonText: { color: colors.white, fontWeight: '800', textAlign: 'center' },
-  disabled: { opacity: 0.65 },
-  errorBox: { borderRadius: 10, backgroundColor: '#FFF1EF', padding: 10, gap: 6 },
+  actionButton: { minHeight: 48, borderRadius: 12, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 12, marginTop: 4 },
+  actionButtonText: { color: colors.white, fontWeight: '600', fontSize: 15, textAlign: 'center' },
+  disabled: { opacity: 0.6 },
+  errorBox: { borderRadius: 10, backgroundColor: colors.dangerSoft, padding: 10, gap: 6 },
   errorText: { color: colors.danger, fontSize: 13, lineHeight: 19 },
-  link: { color: colors.blue, fontWeight: '700' },
+  link: { color: colors.blue, fontWeight: '600' },
 });

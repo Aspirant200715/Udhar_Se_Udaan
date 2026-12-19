@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Otp, Phone } from '@udaan/shared';
 import { requestOtp, verifyOtp } from '../../api/auth';
 import { useAuth } from '../../auth/AuthContext';
+import { LANGS, useI18n } from '../../i18n';
+import { Text, TextInput } from '../../ui/Text';
 import { colors } from '../../ui/theme';
 
 // Owner: @Aspirant200715 · Issue #3. Phone → simulated OTP → session.
@@ -11,6 +14,8 @@ type Step = { name: 'phone' } | { name: 'otp'; phone: string };
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
+  const { t, lang, setLang } = useI18n();
+  const insets = useSafeAreaInsets();
   const [step, setStep] = useState<Step>({ name: 'phone' });
   const [digits, setDigits] = useState('');
   const [otp, setOtp] = useState('');
@@ -43,15 +48,23 @@ export default function LoginScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={[s.screen, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={s.langRow}>
+        {LANGS.map((l) => (
+          <Pressable key={l.code} onPress={() => setLang(l.code)} accessibilityRole="button" accessibilityState={{ selected: lang === l.code }} style={[s.lang, lang === l.code && s.langActive]}>
+            <Text style={[s.langText, lang === l.code && s.langTextActive]}>{l.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={s.body}>
       <Text style={s.brand}>
-        Udhaar se <Text style={{ color: colors.blue }}>Udaan</Text>
+        Udhaar se <Text style={[s.brand, { color: colors.blue }]}>Udaan</Text>
       </Text>
-      <Text style={s.tagline}>Your khata, now your credit history.</Text>
+      <Text style={s.tagline}>{t('Your khata, now your credit history.')}</Text>
 
       {step.name === 'phone' ? (
         <View>
-          <Text style={s.label}>Mobile number</Text>
+          <Text style={s.label}>{t('Mobile number')}</Text>
           <View style={s.phoneRow}>
             <Text style={s.prefix}>+91</Text>
             <TextInput
@@ -62,15 +75,15 @@ export default function LoginScreen() {
               textContentType="telephoneNumber"
               autoComplete="tel"
               placeholder="98765 43210"
-              accessibilityLabel="Mobile number"
+              accessibilityLabel={t('Mobile number')}
               maxLength={10}
             />
           </View>
-          <Button label="Send OTP" onPress={sendOtp} disabled={!phoneValid || busy} busy={busy} />
+          <Button label={t('Send OTP')} onPress={sendOtp} disabled={!phoneValid || busy} busy={busy} />
         </View>
       ) : (
         <View>
-          <Text style={s.label}>Enter the 6-digit OTP sent to {step.phone}</Text>
+          <Text style={s.label}>{t('Enter the 6-digit OTP sent to {phone}', { phone: step.phone })}</Text>
           <TextInput
             style={[s.input, s.otp]}
             value={otp}
@@ -78,14 +91,14 @@ export default function LoginScreen() {
             keyboardType="number-pad"
             textContentType="oneTimeCode"
             autoComplete="sms-otp"
-            accessibilityLabel="One-time password"
+            accessibilityLabel={t('One-time password')}
             maxLength={6}
             autoFocus
           />
-          {__DEV__ ? <Text style={s.hint}>Prototype: OTP is simulated (default 123456).</Text> : null}
-          <Button label="Verify and continue" onPress={() => confirmOtp(step.phone)} disabled={!otpValid || busy} busy={busy} />
+          {__DEV__ ? <Text style={s.hint}>{t('Demo: the OTP is simulated (123456).')}</Text> : null}
+          <Button label={t('Verify and continue')} onPress={() => confirmOtp(step.phone)} disabled={!otpValid || busy} busy={busy} />
           <Pressable onPress={() => { setStep({ name: 'phone' }); setError(null); }} accessibilityRole="button" style={s.link}>
-            <Text style={s.linkText}>Change number</Text>
+            <Text style={s.linkText}>{t('Change number')}</Text>
           </Pressable>
         </View>
       )}
@@ -95,6 +108,7 @@ export default function LoginScreen() {
           {error}
         </Text>
       ) : null}
+      </View>
     </KeyboardAvoidingView>
   );
 }
@@ -114,8 +128,14 @@ function Button({ label, onPress, disabled, busy }: { label: string; onPress: ()
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: colors.surface },
-  brand: { fontSize: 32, fontWeight: '800', color: colors.navy },
+  screen: { flex: 1, paddingHorizontal: 24, backgroundColor: colors.surface },
+  body: { flex: 1, justifyContent: 'center' },
+  langRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 6 },
+  lang: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  langActive: { backgroundColor: colors.navy, borderColor: colors.navy },
+  langText: { fontSize: 13, fontWeight: '500', color: colors.ink },
+  langTextActive: { color: colors.white },
+  brand: { fontSize: 32, fontWeight: '700', color: colors.navy, letterSpacing: -0.5 },
   tagline: { fontSize: 16, color: colors.muted, marginTop: 6, marginBottom: 36 },
   label: { fontSize: 15, fontWeight: '600', color: colors.ink, marginBottom: 8 },
   phoneRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

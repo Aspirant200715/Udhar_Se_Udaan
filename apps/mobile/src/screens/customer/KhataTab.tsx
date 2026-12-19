@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '../../ui/Text';
+import { useI18n } from '../../i18n';
 import type { KhataDetailData, MyKhataData } from '@udaan/shared';
 import { customerApi } from '../../api/customer';
 import { colors } from '../../ui/theme';
@@ -10,6 +12,7 @@ type Entry = KhataDetailData['entries'][number];
 
 /** Every shop's khata in one place, with history and a way to confirm or dispute each entry. */
 export function KhataTab() {
+  const { t } = useI18n();
   const [khatas, setKhatas] = useState<MyKhataData[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<MyKhataData | null>(null);
@@ -28,20 +31,20 @@ export function KhataTab() {
   return (
     <ScrollView contentContainerStyle={ui.screen}>
       <View style={{ backgroundColor: colors.navy, borderRadius: 18, padding: 18, gap: 4 }}>
-        <Text style={{ color: '#C9D6E6', fontSize: 13 }}>You owe across all shops · कुल बाकी</Text>
-        <Text style={{ color: colors.white, fontSize: 30, fontWeight: '800' }}>{formatRupees(total)}</Text>
+        <Text style={{ color: '#C9D6E6', fontSize: 13 }}>{t('You owe across all shops')}</Text>
+        <Text style={{ color: colors.white, fontSize: 30, fontWeight: '700' }}>{formatRupees(total)}</Text>
       </View>
       {error ? <Notice text={error} /> : null}
       {!khatas && !error ? <ActivityIndicator color={colors.blue} /> : null}
-      {khatas?.length === 0 ? <Notice tone="info" text="No shop has added you to a khata yet." /> : null}
+      {khatas?.length === 0 ? <Notice tone="info" text={t('No shop has added you to a khata yet.')} /> : null}
       {khatas?.map((k) => (
         <Pressable key={k.merchantCustomerId} onPress={() => setOpen(k)} accessibilityRole="button" style={[ui.card, { flexDirection: 'row', alignItems: 'center' }]}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={ui.label}>{k.shopName}</Text>
-            <Text style={ui.caption}>Last entry {formatDate(k.lastEntryAt)}</Text>
-            {k.pendingAckCount > 0 ? <Text style={[ui.caption, { color: colors.blue, fontWeight: '700' }]}>{k.pendingAckCount} to check</Text> : null}
+            <Text style={ui.caption}>{t('Last entry {date}', { date: formatDate(k.lastEntryAt) })}</Text>
+            {k.pendingAckCount > 0 ? <Text style={[ui.caption, { color: colors.blue, fontWeight: '600' }]}>{t('{count} to check', { count: k.pendingAckCount })}</Text> : null}
           </View>
-          <Text style={{ color: colors.navy, fontWeight: '800', fontSize: 16 }}>{formatRupees(k.outstandingPaise)}</Text>
+          <Text style={{ color: colors.navy, fontWeight: '700', fontSize: 16 }}>{formatRupees(k.outstandingPaise)}</Text>
         </Pressable>
       ))}
     </ScrollView>
@@ -49,6 +52,7 @@ export function KhataTab() {
 }
 
 function KhataDetailView({ khata, onBack }: { khata: MyKhataData; onBack: () => void }) {
+  const { t } = useI18n();
   const [detail, setDetail] = useState<KhataDetailData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -75,24 +79,25 @@ function KhataDetailView({ khata, onBack }: { khata: MyKhataData; onBack: () => 
 
   return (
     <ScrollView contentContainerStyle={ui.screen} keyboardShouldPersistTaps="handled">
-      <Pressable onPress={onBack} accessibilityRole="button"><Text style={ui.link}>‹ All shops</Text></Pressable>
+      <Pressable onPress={onBack} accessibilityRole="button"><Text style={ui.link}>‹ {t('All shops')}</Text></Pressable>
       <Card title={khata.shopName}>
         <Text style={ui.big}>{formatRupees(detail?.khata.outstandingPaise ?? khata.outstandingPaise)}</Text>
-        <Text style={ui.caption}>Check each entry. If one is wrong, dispute it: the shop sees it marked as disputed, and your reason is kept on record.</Text>
+        <Text style={ui.caption}>{t('Check each entry. If one is wrong, dispute it: the shop sees it marked as disputed, and your reason is kept on record.')}</Text>
       </Card>
       {error ? <Notice text={error} /> : null}
       {!detail && !error ? <ActivityIndicator color={colors.blue} /> : null}
-      {detail?.entries.length === 0 ? <Notice tone="info" text="No entries yet." /> : null}
+      {detail?.entries.length === 0 ? <Notice tone="info" text={t('No entries yet.')} /> : null}
       {detail?.entries.map((entry) => <EntryRow key={entry.id} entry={entry} onUpdated={replaceEntry} />)}
-      {detail?.nextCursor ? <Button label={loadingMore ? 'Loading…' : 'Show older entries'} tone="secondary" onPress={loadMore} disabled={loadingMore} /> : null}
+      {detail?.nextCursor ? <Button label={loadingMore ? t('Loading…') : t('Show older entries')} tone="secondary" onPress={loadMore} disabled={loadingMore} /> : null}
     </ScrollView>
   );
 }
 
-const TYPE_LABEL: Record<Entry['type'], string> = { UDHAAR: 'Udhaar · उधार', REPAYMENT: 'Paid back · जमा', ADJUSTMENT: 'Correction' };
+const TYPE_LABEL: Record<Entry['type'], string> = { UDHAAR: 'Udhaar', REPAYMENT: 'Paid back', ADJUSTMENT: 'Correction' };
 const ACK_LABEL: Record<Entry['customerAck'], string> = { PENDING: 'Not checked yet', ACKNOWLEDGED: 'You confirmed', DISPUTED: 'You disputed' };
 
 function EntryRow({ entry, onUpdated }: { entry: Entry; onUpdated: (e: Entry) => void }) {
+  const { t } = useI18n();
   const [disputing, setDisputing] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -118,25 +123,25 @@ function EntryRow({ entry, onUpdated }: { entry: Entry; onUpdated: (e: Entry) =>
     <View style={[ui.card, reversed && { opacity: 0.6 }]}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
         <View style={{ flex: 1 }}>
-          <Text style={ui.label}>{TYPE_LABEL[entry.type]}{reversed ? ' · cancelled' : ''}</Text>
-          <Text style={ui.caption}>{formatDate(entry.confirmedAt ?? entry.createdAt)} · {ACK_LABEL[entry.customerAck]}</Text>
+          <Text style={ui.label}>{t(TYPE_LABEL[entry.type])}{reversed ? ` · ${t('cancelled')}` : ''}</Text>
+          <Text style={ui.caption}>{formatDate(entry.confirmedAt ?? entry.createdAt)} · {t(ACK_LABEL[entry.customerAck])}</Text>
         </View>
-        <Text style={{ fontWeight: '800', fontSize: 16, color: credit ? '#175A2E' : colors.navy }}>
+        <Text style={{ fontWeight: '700', fontSize: 16, color: credit ? colors.success : colors.navy }}>
           {credit ? '−' : '+'}{formatRupees(entry.amountPaise)}
         </Text>
       </View>
       {canAck && !disputing ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <View style={{ flex: 1 }}><Button label="✓ Correct" onPress={() => send('ACKNOWLEDGED')} disabled={busy} /></View>
-          <View style={{ flex: 1 }}><Button label="Dispute" tone="secondary" onPress={() => setDisputing(true)} disabled={busy} /></View>
+          <View style={{ flex: 1 }}><Button label={t('Correct')} onPress={() => send('ACKNOWLEDGED')} disabled={busy} /></View>
+          <View style={{ flex: 1 }}><Button label={t('Dispute')} tone="secondary" onPress={() => setDisputing(true)} disabled={busy} /></View>
         </View>
       ) : null}
       {disputing ? (
         <View style={{ gap: 8 }}>
-          <TextInput value={reason} onChangeText={setReason} placeholder="What is wrong with this entry?" maxLength={300} style={ui.input} accessibilityLabel="Dispute reason" />
+          <TextInput value={reason} onChangeText={setReason} placeholder={t('What is wrong with this entry?')} maxLength={300} style={ui.input} accessibilityLabel={t('Dispute reason')} />
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}><Button label={busy ? 'Sending…' : 'Send dispute'} tone="danger" onPress={() => send('DISPUTED')} disabled={busy || !reason.trim()} /></View>
-            <View style={{ flex: 1 }}><Button label="Cancel" tone="secondary" onPress={() => setDisputing(false)} disabled={busy} /></View>
+            <View style={{ flex: 1 }}><Button label={busy ? t('Sending…') : t('Send dispute')} tone="danger" onPress={() => send('DISPUTED')} disabled={busy || !reason.trim()} /></View>
+            <View style={{ flex: 1 }}><Button label={t('Cancel')} tone="secondary" onPress={() => setDisputing(false)} disabled={busy} /></View>
           </View>
         </View>
       ) : null}

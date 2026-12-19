@@ -9,11 +9,13 @@ import {
 import { File } from 'expo-file-system';
 import type { VoiceExtraction } from '@udaan/shared';
 import { api } from '../../api/client';
+import { useI18n } from '../../i18n';
 
 const VOICE_LIMIT_MS = 30_000;
 const AUDIO_BASE64_LIMIT = 900_000;
 
 export function useVoiceRecorder(language: string, disabled: boolean) {
+  const { t } = useI18n();
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder, 250);
   const recordingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -47,9 +49,9 @@ export function useVoiceRecorder(language: string, disabled: boolean) {
       });
       if (!response.ok) throw new Error(response.error.message);
       setExtraction(response.data);
-      if (autoStopped) setVoiceError('Recording stopped at 30 seconds. Review the transcript before saving.');
+      if (autoStopped) setVoiceError(t('Recording stopped at 30 seconds. Review the transcript before saving.'));
     } catch (error) {
-      setVoiceError(error instanceof Error ? error.message : 'Voice extraction failed. Enter the transaction manually.');
+      setVoiceError(t(error instanceof Error ? error.message : 'Voice extraction failed. Enter the transaction manually.'));
     } finally {
       setVoiceBusy(false);
       stoppingRecording.current = false;
@@ -69,7 +71,7 @@ export function useVoiceRecorder(language: string, disabled: boolean) {
     try {
       const permission = await AudioModule.requestRecordingPermissionsAsync();
       if (!permission.granted) {
-        setVoiceError('Microphone permission is needed. Allow it in Settings, or enter the transaction manually.');
+        setVoiceError(t('Microphone permission is needed. Allow it in Settings, or enter the transaction manually.'));
         return;
       }
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
@@ -80,7 +82,7 @@ export function useVoiceRecorder(language: string, disabled: boolean) {
       recordingTimer.current = setTimeout(() => { void stopRecording(true); }, VOICE_LIMIT_MS);
       if (!recordPressHeld.current) void stopRecording();
     } catch {
-      setVoiceError('Could not start the microphone. Please enter the transaction manually.');
+      setVoiceError(t('Could not start the microphone. Please enter the transaction manually.'));
       setRecording(false);
     }
   }, [disabled, recorder, recording, stopRecording, voiceBusy]);

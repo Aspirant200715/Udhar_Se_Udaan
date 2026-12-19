@@ -1,11 +1,25 @@
-// Same palette as the pitch material, so the demo looks like one product.
+// One palette for the whole app (and the pitch material).
 export const colors = {
   navy: '#0B2545',
   blue: '#0B6FB8',
-  ink: '#16202C',
-  muted: '#5B6675',
-  line: '#D5DBE3',
-  surface: '#F6F7F9',
+  blueSoft: '#EAF2FB',
+  ink: '#111827',
+  muted: '#6B7280',
+  line: '#E5E7EB',
+  surface: '#F5F7FA',
   white: '#FFFFFF',
-  danger: '#A8291F',
+  danger: '#B42318',
+  dangerSoft: '#FEF3F2',
+  success: '#157F3D',
+  successSoft: '#ECFDF3',
+  warning: '#B54708',
+  warningSoft: '#FFFAEB',
+};
+
+/** Inter, loaded in App.tsx. Android ignores fontWeight with custom fonts, so each weight is its own family. */
+export const fonts = {
+  regular: 'Inter_400Regular',
+  medium: 'Inter_500Medium',
+  semibold: 'Inter_600SemiBold',
+  bold: 'Inter_700Bold',
 };

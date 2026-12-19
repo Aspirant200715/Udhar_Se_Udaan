@@ -3,11 +3,13 @@ import * as Network from 'expo-network';
 import { offlineSqliteStore } from './sqlite-store';
 import { syncPendingOperations } from './queue';
 import type { LocalCustomer, OfflineOperation } from './types';
+import { useI18n } from '../i18n';
 
 export function useOfflineQueue(
   ownerUserId: string,
   afterSync: (operations: SyncSummaryOperation[]) => Promise<void>,
 ) {
+  const { t } = useI18n();
   const [networkConnected, setNetworkConnected] = useState<boolean | null>(null);
   const [localCustomers, setLocalCustomers] = useState<LocalCustomer[]>([]);
   const [offlineOperations, setOfflineOperations] = useState<OfflineOperation[]>([]);
@@ -40,7 +42,7 @@ export function useOfflineQueue(
         queueTimer.current = setTimeout(() => { void syncQueue(); }, Math.max(0, result.nextAttemptAt - Date.now()));
       }
     } catch {
-      setQueueError('Could not load or sync saved entries. They remain on this device; try again.');
+      setQueueError(t('Could not load or sync saved entries. They remain on this device; try again.'));
     } finally {
       queueRunning.current = false;
       setQueueBusy(false);
@@ -49,7 +51,7 @@ export function useOfflineQueue(
 
   useEffect(() => {
     void refreshOfflineState().then(() => { void syncQueue(); }).catch(() => {
-      setQueueError('Could not open saved entries on this device.');
+      setQueueError(t('Could not open saved entries on this device.'));
     });
     void Network.getNetworkStateAsync().then((state) => {
       setNetworkConnected(state.isConnected === true && state.isInternetReachable !== false);

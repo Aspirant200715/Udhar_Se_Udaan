@@ -6,11 +6,13 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
 import * as Speech from 'expo-speech';
+import { Ionicons } from '@expo/vector-icons';
+import { LANGS, useI18n } from '../../i18n';
+import { Header, TabBar } from '../../ui/Chrome';
+import { Text, TextInput } from '../../ui/Text';
 import {
   EntrySource,
   LedgerEntryType,
@@ -35,11 +37,6 @@ type Language = 'hi-IN' | 'kn-IN' | 'en-IN';
 type WriteError = { message: string; retryable: boolean };
 type WriteState = { busy: boolean; error: string | null; retry?: () => void };
 
-const LANGUAGES: Array<{ code: Language; label: string; hindi: string }> = [
-  { code: 'hi-IN', label: 'हिन्दी', hindi: 'Hindi' },
-  { code: 'kn-IN', label: 'ಕನ್ನಡ', hindi: 'Kannada' },
-  { code: 'en-IN', label: 'English', hindi: 'अंग्रेज़ी' },
-];
 
 export default function MerchantHome() {
   const auth = useAuth();
@@ -58,8 +55,10 @@ export default function MerchantHome() {
     loadMoreCustomers,
     refreshDetail,
   } = merchantData;
+  const { t, lang, setLang, speech } = useI18n();
   const [tab, setTab] = useState<Tab>('Speak');
-  const [language, setLanguage] = useState<Language>('hi-IN');
+  // Voice language (what the shopkeeper speaks) starts as the app language and can differ from it.
+  const [language, setLanguage] = useState<Language>(speech);
   const [soundboxMessage, setSoundboxMessage] = useState<string | null>(null);
   const [write, setWrite] = useState<WriteState>({ busy: false, error: null });
   const [selectedCustomer, setSelectedCustomer] = useState<MerchantCustomer | null>(null);
@@ -91,11 +90,11 @@ export default function MerchantHome() {
     await refreshDashboard();
     for (const operation of operations) {
       if (operation.kind === 'CUSTOMER') continue;
-      const message = `${operation.kind === 'REPAYMENT' ? 'Repayment' : 'Udhaar'} for ${operation.customerName} synced`;
+      const message = t(operation.kind === 'REPAYMENT' ? 'Repayment for {name} synced' : 'Udhaar for {name} synced', { name: operation.customerName });
       setSoundboxMessage(message);
       try { Speech.speak(message, { language: languageRef.current, rate: 0.9 }); } catch { /* visual notice remains */ }
     }
-  }, [refreshDashboard]);
+  }, [refreshDashboard, t]);
   const offlineQueue = useOfflineQueue(ownerUserId, afterQueueSync);
   const {
     networkConnected,
@@ -184,8 +183,8 @@ export default function MerchantHome() {
     const customer = filteredCustomers.find((item) => item.id === customerId);
     const candidate = extraction?.candidates.find((item) => item.merchantCustomerId === customerId);
     const amountPaise = parseRupeesToPaise(amountText);
-    if (!customer && !candidate) return setVoiceError('Choose a customer before confirming.');
-    if (amountPaise === null) return setVoiceError('Enter a valid amount greater than ₹0, up to two decimal places.');
+    if (!customer && !candidate) return setVoiceError(t('Choose a customer before confirming.'));
+    if (amountPaise === null) return setVoiceError(t('Enter a valid amount greater than ₹0, up to two decimal places.'));
     const txnId = newClientTxnId().replace(/-/gu, '');
     const transcript = extraction?.transcript.trim() || undefined;
     const merchantCustomerId = customer?.id ?? candidate!.merchantCustomerId;
@@ -193,7 +192,7 @@ export default function MerchantHome() {
     const localCustomerId = customer && 'offlineLocalId' in customer
       ? String(customer.offlineLocalId)
       : undefined;
-    if (!ownerUserId) return setVoiceError('Sign in before saving this entry.');
+    if (!ownerUserId) return setVoiceError(t('Sign in before saving this entry.'));
     void runWrite(async () => {
       await offlineSqliteStore.enqueueLedger({
         ownerUserId,
@@ -225,15 +224,14 @@ export default function MerchantHome() {
     if (!selectedCustomer) return;
     const amountPaise = parseRupeesToPaise(repaymentText);
     if (amountPaise === null) {
-      setLoadError('Enter a repayment amount greater than ₹0, up to two decimal places.');
+      setLoadError(t('Enter a repayment amount greater than ₹0, up to two decimal places.'));
       return;
     }
     const txnId = newClientTxnId().replace(/-/gu, '');
-    const message = `${formatRupees(amountPaise)} repayment received from ${selectedCustomer.displayName}`;
     const localCustomerId = 'offlineLocalId' in selectedCustomer
       ? String(selectedCustomer.offlineLocalId)
       : undefined;
-    if (!ownerUserId) return setLoadError('Sign in before saving this entry.');
+    if (!ownerUserId) return setLoadError(t('Sign in before saving this entry.'));
     void runWrite(async () => {
       await offlineSqliteStore.enqueueLedger({
         ownerUserId,
@@ -255,7 +253,7 @@ export default function MerchantHome() {
     const phone = newCustomerPhone.trim();
     const digits = phone.replace(/[\s+-]/gu, '');
     if (!/^(?:91)?[6-9]\d{9}$/u.test(digits)) {
-      setLoadError('Enter a valid Indian mobile number, for example 9876543210.');
+      setLoadError(t('Enter a valid Indian mobile number, for example 9876543210.'));
       return;
     }
     const normalizedPhone = `+91${digits.length === 12 ? digits.slice(2) : digits}`;
@@ -266,7 +264,7 @@ export default function MerchantHome() {
       name: newCustomerName.trim(),
       displayName: newCustomerDisplayName.trim() || newCustomerName.trim(),
     };
-    if (!ownerUserId) return setLoadError('Sign in before saving this customer.');
+    if (!ownerUserId) return setLoadError(t('Sign in before saving this customer.'));
     void runWrite(async () => {
       await offlineSqliteStore.enqueueCustomer(
         ownerUserId,
@@ -320,67 +318,58 @@ export default function MerchantHome() {
     }
   }
 
-  const tabLabels: Record<Tab, string> = {
-    Speak: 'Speak',
-    Khata: 'Khata',
-    Credit: 'Credit',
-    Profile: 'Profile',
-  };
 
   if (loading && !summary) {
-    return <View style={s.center}><ActivityIndicator color={colors.blue} /><Text style={s.loadingText}>Loading your shop… / दुकान लोड हो रही है…</Text></View>;
+    return <View style={s.center}><ActivityIndicator color={colors.blue} /><Text style={s.loadingText}>{t('Loading your shop…')}</Text></View>;
   }
 
   return (
     <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={s.shopBar}>
-        <View style={{ flex: 1 }}>
-          <Text style={s.shopName}>{summary?.merchant.shopName ?? 'My shop'}</Text>
-          <Text style={s.shopCity}>{summary?.merchant.city ?? ''}</Text>
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Refresh dashboard" onPress={() => void refreshDashboard()} style={s.refreshButton}>
-          <Text style={s.refreshText}>Refresh</Text>
-        </Pressable>
-      </View>
+      <Header
+        title={summary?.merchant.shopName ?? t('My shop')}
+        subtitle={summary?.merchant.city}
+        actions={[{ icon: 'refresh', label: t('Refresh'), onPress: () => { void refreshDashboard(); } }]}
+      />
       {soundboxMessage ? (
         <View style={s.soundbox} accessibilityLiveRegion="polite">
-          <Text style={s.soundboxIcon}>🔊</Text>
+          <Ionicons name="volume-high" size={18} color={colors.success} />
           <Text style={s.soundboxText}>{soundboxMessage}</Text>
-          <Pressable onPress={() => setSoundboxMessage(null)} accessibilityLabel="Dismiss soundbox message"><Text style={s.dismiss}>×</Text></Pressable>
+          <Pressable onPress={() => setSoundboxMessage(null)} accessibilityLabel={t('Dismiss')} hitSlop={10}><Ionicons name="close" size={18} color={colors.muted} /></Pressable>
         </View>
       ) : null}
       {loadError ? <Notice message={loadError} onClose={() => setLoadError(null)} /> : null}
       {queueError ? <View style={s.notice}><Text style={s.noticeText}>{queueError}</Text></View> : null}
-      <View style={s.syncBar} accessibilityLiveRegion="polite">
-        <Text style={s.syncText}>
-          {networkConnected === false ? '● Offline · entries saved on this device / ऑफ़लाइन · एंट्री डिवाइस में सुरक्षित' :
-            queueBusy ? '◌ Syncing saved entries… / सिंक हो रहा है…' :
-              '● Online · server balance is authoritative / ऑनलाइन · सर्वर बैलेंस आधिकारिक है'}
-        </Text>
-      </View>
+      {networkConnected === false || queueBusy ? (
+        <View style={[s.syncBar, networkConnected === false && s.syncBarOffline]} accessibilityLiveRegion="polite">
+          <Ionicons name={networkConnected === false ? 'cloud-offline-outline' : 'sync'} size={15} color={networkConnected === false ? colors.warning : colors.blue} />
+          <Text style={[s.syncText, networkConnected === false && { color: colors.warning }]}>
+            {networkConnected === false ? t('Offline. New entries are saved on this phone.') : t('Syncing saved entries…')}
+          </Text>
+        </View>
+      ) : null}
       {offlineOperations.length ? (
         <View style={s.queuePanel}>
-          <Text style={s.queueTitle}>Saved on this device ({offlineOperations.length}) · not in balance</Text>
+          <Text style={s.queueTitle}>{t('Saved on this phone ({count}), not yet in the balance', { count: offlineOperations.length })}</Text>
           {offlineOperations.map((operation) => (
             <View key={operation.id} style={s.queueRow}>
               <Text style={s.queueText}>
-                {operation.kind === 'CUSTOMER' ? 'New khata' : operation.kind === 'REPAYMENT' ? 'Repayment' : 'Udhaar'} · {operation.customerName}
-                {' · '}{operation.state === SyncState.PENDING ? 'Pending sync' : operation.state}
+                {t(operation.kind === 'CUSTOMER' ? 'New khata' : operation.kind === 'REPAYMENT' ? 'Repayment' : 'Udhaar')} · {operation.customerName}
+                {' · '}{operation.state === SyncState.PENDING ? t('Waiting to sync') : t(operation.state === SyncState.FAILED ? 'Failed' : operation.state === SyncState.CONFLICTED ? 'Needs attention' : 'Synced')}
                 {operation.errorMessage ? ` · ${operation.errorMessage}` : ''}
               </Text>
               {(operation.state === SyncState.FAILED || operation.state === SyncState.CONFLICTED) &&
               operation.errorCode !== 'DRAFT_DISCARDED' ? (
                 <Pressable onPress={() => { void retryQueued(operation); }} accessibilityRole="button">
-                  <Text style={s.linkText}>Retry</Text>
+                  <Text style={s.linkText}>{t('Retry')}</Text>
                 </Pressable>
               ) : null}
               {operation.errorCode === 'DRAFT_DISCARDED' ? (
-                <Text style={s.queueText}>Start a new entry after correcting it</Text>
+                <Text style={s.queueText}>{t('Start a new entry after correcting it')}</Text>
               ) : null}
             </View>
           ))}
           {offlineOperations.some((operation) => operation.state === SyncState.PENDING) ? (
-            <Pressable onPress={() => { void syncQueue(); }} accessibilityRole="button"><Text style={s.linkText}>Sync now</Text></Pressable>
+            <Pressable onPress={() => { void syncQueue(); }} accessibilityRole="button"><Text style={s.linkText}>{t('Sync now')}</Text></Pressable>
           ) : null}
         </View>
       ) : null}
@@ -388,11 +377,12 @@ export default function MerchantHome() {
       <View style={s.content}>
         {tab === 'Speak' ? (
           <ScrollView contentContainerStyle={s.scrollContent} keyboardShouldPersistTaps="handled">
-            <Text style={s.heading}>Speak your khata</Text>
-            <Text style={s.subtitle}>Hold to record up to 30 seconds. / ३० सेकंड तक बोलने के लिए दबाकर रखें।</Text>
+            <Text style={s.heading}>{t('Speak your khata')}</Text>
+            <Text style={s.subtitle}>{t('Hold the button and say the name, amount and udhaar or repayment.')}</Text>
+            <Text style={s.fieldLabel}>{t('Language you speak')}</Text>
             <View style={s.languageRow}>
-              {LANGUAGES.map((item) => (
-                <Pill key={item.code} label={item.label} active={language === item.code} onPress={() => setLanguage(item.code)} />
+              {LANGS.map((item) => (
+                <Pill key={item.code} label={item.label} active={language === item.speech} onPress={() => setLanguage(item.speech)} />
               ))}
             </View>
             <Pressable
@@ -400,16 +390,16 @@ export default function MerchantHome() {
               onPressOut={onPressOut}
               disabled={voiceBusy || write.busy}
               accessibilityRole="button"
-              accessibilityLabel={recording ? 'Recording. Release to stop' : 'Hold to record a voice transaction'}
+              accessibilityLabel={recording ? t('Recording. Release to stop') : t('Hold to record a voice transaction')}
               accessibilityState={{ disabled: voiceBusy || write.busy }}
               style={[s.recordButton, recording && s.recordingButton, (voiceBusy || write.busy) && s.disabled]}
             >
-              {voiceBusy ? <ActivityIndicator color={colors.white} /> : <Text style={s.recordIcon}>{recording ? '■' : '🎙'}</Text>}
-              <Text style={s.recordLabel}>{recording ? `Recording ${Math.min(30, Math.floor(recorderState.durationMillis / 1000))} / 30s · release to stop` : voiceBusy ? 'Transcribing… / सुन रहे हैं…' : 'Hold to talk / बोलने के लिए दबाएँ'}</Text>
+              {voiceBusy ? <ActivityIndicator color={colors.white} /> : <Ionicons name={recording ? 'stop' : 'mic'} size={34} color={colors.white} />}
+              <Text style={s.recordLabel}>{recording ? t('Recording {seconds}s of 30. Release to stop.', { seconds: Math.min(30, Math.floor(recorderState.durationMillis / 1000)) }) : voiceBusy ? t('Listening…') : t('Hold to talk')}</Text>
             </Pressable>
-            {recording ? <Text style={s.helper}>Recording stops automatically at 30 seconds.</Text> : null}
+            {recording ? <Text style={s.helper}>{t('Recording stops automatically at 30 seconds.')}</Text> : null}
             {voiceError ? <Notice message={voiceError} onClose={() => setVoiceError(null)} /> : null}
-            {voiceBusy ? <Text style={s.helper}>Transcribing audio… / आवाज़ को समझ रहे हैं…</Text> : null}
+            {voiceBusy ? <Text style={s.helper}>{t('Turning your voice into text…')}</Text> : null}
             {extraction || voiceError ? (
               <VoiceReviewForm
                 extraction={extraction}
@@ -428,10 +418,9 @@ export default function MerchantHome() {
             ) : null}
             {!extraction && !voiceError ? (
               <View style={s.card}>
-                <Text style={s.cardTitle}>How it works / यह कैसे काम करता है</Text>
-                <Text style={s.bodyText}>Your voice becomes a draft suggestion. Choose the customer, check the amount and transaction type, then confirm. Nothing is written until you confirm.</Text>
-                <Text style={s.bodyTextHindi}>आवाज़ पहले सुझाव बनेगी। ग्राहक, राशि और लेन-देन जाँचकर पुष्टि करें।</Text>
-                <Text style={s.caption}>You can also review and enter everything manually if the microphone or service is unavailable.</Text>
+                <Text style={s.cardTitle}>{t('How it works')}</Text>
+                <Text style={s.bodyText}>{t('Your voice becomes a suggestion. Pick the customer, check the amount and type, then confirm. Nothing is saved until you confirm.')}</Text>
+                <Text style={s.caption}>{t('If the microphone or voice service is unavailable, you can enter everything by hand.')}</Text>
               </View>
             ) : null}
           </ScrollView>
@@ -439,25 +428,25 @@ export default function MerchantHome() {
 
         {tab === 'Khata' ? (
           <ScrollView contentContainerStyle={s.scrollContent} keyboardShouldPersistTaps="handled">
-            <Text style={s.heading}>{selectedCustomer ? selectedCustomer.displayName : 'Khata / खाते'}</Text>
+            <Text style={s.heading}>{selectedCustomer ? selectedCustomer.displayName : t('Customers')}</Text>
             {selectedCustomer ? (
               <>
-                <Pressable onPress={() => { setSelectedCustomer(null); setDetail(null); setLoadError(null); }} style={s.backButton}><Text style={s.linkText}>‹ All customers / सभी ग्राहक</Text></Pressable>
+                <Pressable onPress={() => { setSelectedCustomer(null); setDetail(null); setLoadError(null); }} style={s.backButton}><Text style={s.linkText}>‹ {t('All customers')}</Text></Pressable>
                 {!detail ? <ActivityIndicator color={colors.blue} /> : (
                   <>
                     <View style={s.balanceCard}>
-                      <Text style={s.caption}>Current balance / मौजूदा बकाया</Text>
+                      <Text style={[s.caption, { color: '#C9D6E6' }]}>{t('Balance due')}</Text>
                       <Text style={s.balanceAmount}>{formatRupees(detail.khata.outstandingPaise)}</Text>
-                      <Text style={s.caption}>{detail.khata.customerPhone}</Text>
+                      <Text style={[s.caption, { color: '#C9D6E6' }]}>{detail.khata.customerPhone}</Text>
                     </View>
                     <View style={s.card}>
-                      <Text style={s.cardTitle}>Record repayment / भुगतान दर्ज करें</Text>
-                      <TextInput value={repaymentText} onChangeText={setRepaymentText} keyboardType="decimal-pad" placeholder="Amount in ₹" style={s.input} accessibilityLabel="Repayment amount in rupees" />
-                      <ActionButton label={write.busy ? 'Saving…' : 'Record repayment'} busy={write.busy} onPress={recordDetailRepayment} />
+                      <Text style={s.cardTitle}>{t('Record a repayment')}</Text>
+                      <TextInput value={repaymentText} onChangeText={setRepaymentText} keyboardType="decimal-pad" placeholder={t('Amount in ₹')} style={s.input} accessibilityLabel={t('Repayment amount in rupees')} />
+                      <ActionButton label={write.busy ? t('Saving…') : t('Record repayment')} busy={write.busy} onPress={recordDetailRepayment} />
                       {write.error ? <RetryNotice message={write.error} retry={write.retry} /> : null}
                     </View>
-                    <Text style={s.sectionTitle}>History / इतिहास</Text>
-                    {detail.entries.length ? detail.entries.map((entry) => <EntryRow key={entry.id} entry={entry} />) : <EmptyState title="No entries yet / अभी कोई एंट्री नहीं" />}
+                    <Text style={s.sectionTitle}>{t('History')}</Text>
+                    {detail.entries.length ? detail.entries.map((entry) => <EntryRow key={entry.id} entry={entry} />) : <EmptyState title={t('No entries yet')} />}
                   </>
                 )}
               </>
@@ -469,18 +458,18 @@ export default function MerchantHome() {
                   onChangeText={setSearch}
                   onSubmitEditing={() => { void searchCustomersOnServer(); }}
                   returnKeyType="search"
-                  placeholder="Search name or phone / खोजें"
+                  placeholder={t('Search name or phone')}
                   style={s.input}
-                  accessibilityLabel="Search customers"
+                  accessibilityLabel={t('Search customers')}
                 />
-                <ActionButton label={showCreateCustomer ? 'Cancel / रद्द करें' : '＋ Add customer / ग्राहक जोड़ें'} onPress={() => { setShowCreateCustomer((value) => !value); setLoadError(null); }} />
+                <ActionButton tone={showCreateCustomer ? 'secondary' : 'primary'} label={showCreateCustomer ? t('Cancel') : t('Add customer')} onPress={() => { setShowCreateCustomer((value) => !value); setLoadError(null); }} />
                 {showCreateCustomer ? (
                   <View style={s.card}>
-                    <Text style={s.cardTitle}>New customer / नया ग्राहक</Text>
-                    <TextInput value={newCustomerName} onChangeText={setNewCustomerName} placeholder="Customer legal name" style={s.input} accessibilityLabel="Customer legal name" />
-                    <TextInput value={newCustomerDisplayName} onChangeText={setNewCustomerDisplayName} placeholder="Khata name (e.g. Sunita didi)" style={s.input} accessibilityLabel="Khata display name" />
-                    <TextInput value={newCustomerPhone} onChangeText={setNewCustomerPhone} placeholder="+91 98765 43210" keyboardType="phone-pad" style={s.input} accessibilityLabel="Customer phone" />
-                    <ActionButton label={write.busy ? 'Saving…' : 'Create khata'} busy={write.busy} onPress={createCustomer} />
+                    <Text style={s.cardTitle}>{t('New customer')}</Text>
+                    <TextInput value={newCustomerName} onChangeText={setNewCustomerName} placeholder={t('Full name')} style={s.input} accessibilityLabel={t('Full name')} />
+                    <TextInput value={newCustomerDisplayName} onChangeText={setNewCustomerDisplayName} placeholder={t('Name in your khata (e.g. Sunita didi)')} style={s.input} accessibilityLabel={t('Name in your khata')} />
+                    <TextInput value={newCustomerPhone} onChangeText={setNewCustomerPhone} placeholder="+91 98765 43210" keyboardType="phone-pad" style={s.input} accessibilityLabel={t('Mobile number')} />
+                    <ActionButton label={write.busy ? t('Saving…') : t('Create khata')} busy={write.busy} onPress={createCustomer} />
                     {write.error ? <RetryNotice message={write.error} retry={write.retry} /> : null}
                   </View>
                 ) : null}
@@ -494,11 +483,11 @@ export default function MerchantHome() {
                     </View>
                     <View style={s.rightAlign}>
                       <Text style={s.customerBalance}>{formatRupees(customer.outstandingPaise)}</Text>
-                      <Text style={s.caption}>›</Text>
+                      <Ionicons name="chevron-forward" size={16} color={colors.muted} />
                     </View>
                   </Pressable>
-                )) : <EmptyState title={search ? 'No matching customers / ग्राहक नहीं मिले' : 'No customers yet / अभी कोई ग्राहक नहीं'} />}
-                {customerCursor ? <ActionButton label={customersLoading ? 'Loading…' : 'Load more customers / और ग्राहक'} busy={customersLoading} onPress={() => { void loadMoreCustomers(); }} /> : null}
+                )) : <EmptyState title={search ? t('No matching customers') : t('No customers yet')} />}
+                {customerCursor ? <ActionButton tone="secondary" label={customersLoading ? t('Loading…') : t('Load more customers')} busy={customersLoading} onPress={() => { void loadMoreCustomers(); }} /> : null}
               </>
             )}
           </ScrollView>
@@ -510,45 +499,53 @@ export default function MerchantHome() {
 
         {tab === 'Profile' ? (
           <ScrollView contentContainerStyle={s.scrollContent}>
-            <Text style={s.heading}>Shop profile / दुकान प्रोफ़ाइल</Text>
+            <Text style={s.heading}>{t('Profile')}</Text>
             <View style={s.card}>
-              <Text style={s.fieldLabel}>Shop name / दुकान</Text>
+              <Text style={s.fieldLabel}>{t('Shop')}</Text>
               <Text style={s.bodyText}>{summary?.merchant.shopName ?? '—'}</Text>
-              <Text style={s.fieldLabel}>City / शहर</Text>
+              <Text style={s.fieldLabel}>{t('City')}</Text>
               <Text style={s.bodyText}>{summary?.merchant.city ?? '—'}</Text>
-              <Text style={s.fieldLabel}>Voice & soundbox language / भाषा</Text>
-              <View style={s.languageRow}>
-                {LANGUAGES.map((item) => <Pill key={item.code} label={item.label} active={language === item.code} onPress={() => setLanguage(item.code)} />)}
-              </View>
+              <Text style={s.fieldLabel}>{t('Owner')}</Text>
+              <Text style={s.bodyText}>{auth.status === 'signedIn' ? auth.session.user.name : '—'}</Text>
             </View>
-            <Text style={s.caption}>Your shop information is read from the server. / दुकान की जानकारी सर्वर से है।</Text>
+            <View style={s.card}>
+              <Text style={s.cardTitle}>{t('App language')}</Text>
+              <View style={s.languageRow}>
+                {LANGS.map((item) => <Pill key={item.code} label={item.label} active={lang === item.code} onPress={() => { setLang(item.code); setLanguage(item.speech); }} />)}
+              </View>
+              <Text style={s.caption}>{t('Also used for voice and spoken confirmations. You can change the voice language on the Speak tab.')}</Text>
+            </View>
+            <ActionButton tone="secondary" label={t('Log out')} onPress={() => { void auth.signOut(); }} />
           </ScrollView>
         ) : null}
       </View>
-      <View style={s.tabBar}>
-        {(['Speak', 'Khata', 'Credit', 'Profile'] as Tab[]).map((item) => (
-          <Pressable key={item} onPress={() => { setTab(item); setLoadError(null); }} style={s.tabButton} accessibilityRole="tab" accessibilityState={{ selected: tab === item }}>
-            <Text style={[s.tabText, tab === item && s.tabTextActive]}>{tabLabels[item]}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <TabBar
+        active={tab}
+        onChange={(item) => { setTab(item); setLoadError(null); }}
+        tabs={[
+          { id: 'Speak', label: t('Speak'), icon: 'mic-outline', activeIcon: 'mic' },
+          { id: 'Khata', label: t('Khata'), icon: 'book-outline', activeIcon: 'book' },
+          { id: 'Credit', label: t('Credit'), icon: 'trending-up-outline', activeIcon: 'trending-up' },
+          { id: 'Profile', label: t('Profile'), icon: 'person-outline', activeIcon: 'person' },
+        ]}
+      />
     </KeyboardAvoidingView>
   );
 }
 
 function SummaryCards({ summary }: { summary: MerchantSummary | null }) {
+  const { t } = useI18n();
   return (
     <View style={s.summaryRow}>
-      <Metric label="Customers" value={String(summary?.totals.customerCount ?? '—')} />
-      <Metric label="Outstanding" value={summary ? formatRupees(summary.totals.outstandingPaise) : '—'} />
-      <Metric label="Late · 30d" value={String(summary?.totals.lateCustomerCount ?? '—')} />
-      <Metric label="Drafts" value={String(summary?.totals.pendingDraftCount ?? '—')} />
+      <Metric label={t('To collect')} value={summary ? formatRupees(summary.totals.outstandingPaise) : '—'} wide />
+      <Metric label={t('Customers')} value={String(summary?.totals.customerCount ?? '—')} />
+      <Metric label={t('Over 30 days')} value={String(summary?.totals.lateCustomerCount ?? '—')} />
     </View>
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return <View style={s.metric}><Text style={s.metricValue}>{value}</Text><Text style={s.metricLabel}>{label}</Text></View>;
+function Metric({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) {
+  return <View style={[s.metric, wide && { flex: 1.6 }]}><Text style={s.metricValue}>{value}</Text><Text style={s.metricLabel}>{label}</Text></View>;
 }
 
 function Pill({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
@@ -559,10 +556,11 @@ function Pill({ label, active, onPress }: { label: string; active: boolean; onPr
   );
 }
 
-function ActionButton({ label, onPress, busy = false }: { label: string; onPress: () => void; busy?: boolean }) {
+function ActionButton({ label, onPress, busy = false, tone = 'primary' }: { label: string; onPress: () => void; busy?: boolean; tone?: 'primary' | 'secondary' }) {
+  const secondary = tone === 'secondary';
   return (
-    <Pressable onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} style={[s.actionButton, busy && s.disabled]}>
-      {busy ? <ActivityIndicator color={colors.white} /> : <Text style={s.actionButtonText}>{label}</Text>}
+    <Pressable onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} style={[s.actionButton, secondary && s.actionButtonSecondary, busy && s.disabled]}>
+      {busy ? <ActivityIndicator color={secondary ? colors.blue : colors.white} /> : <Text style={[s.actionButtonText, secondary && { color: colors.blue }]}>{label}</Text>}
     </Pressable>
   );
 }
@@ -571,16 +569,17 @@ function Notice({ message, onClose }: { message: string; onClose: () => void }) 
   return (
     <View style={s.notice} accessibilityLiveRegion="polite">
       <Text style={s.noticeText}>{message}</Text>
-      <Pressable onPress={onClose} accessibilityLabel="Dismiss message"><Text style={s.dismiss}>×</Text></Pressable>
+      <Pressable onPress={onClose} accessibilityLabel="Dismiss message" hitSlop={10}><Ionicons name="close" size={18} color={colors.danger} /></Pressable>
     </View>
   );
 }
 
 function RetryNotice({ message, retry }: { message: string; retry?: () => void }) {
+  const { t } = useI18n();
   return (
     <View style={s.retryBox}>
       <Text style={s.noticeText}>{message}</Text>
-      {retry ? <Pressable onPress={retry} accessibilityRole="button" style={s.retryButton}><Text style={s.linkText}>Retry / फिर कोशिश करें</Text></Pressable> : null}
+      {retry ? <Pressable onPress={retry} accessibilityRole="button" style={s.retryButton}><Text style={s.linkText}>{t('Retry')}</Text></Pressable> : null}
     </View>
   );
 }
@@ -590,29 +589,27 @@ function EmptyState({ title }: { title: string }) {
 }
 
 function EntryRow({ entry }: { entry: LedgerEntry }) {
-  const label = entry.type === LedgerEntryType.REPAYMENT
-    ? 'Repayment / भुगतान'
-    : entry.type === LedgerEntryType.UDHAAR
-      ? 'Udhaar / उधार'
-      : 'Adjustment / सुधार';
-  const status = entry.status === 'PENDING_CONFIRMATION'
-    ? 'Pending confirmation / पुष्टि बाकी'
+  const { t } = useI18n();
+  const label = t(entry.type === LedgerEntryType.REPAYMENT ? 'Repayment' : entry.type === LedgerEntryType.UDHAAR ? 'Udhaar' : 'Correction');
+  const status = t(entry.status === 'PENDING_CONFIRMATION'
+    ? 'Waiting for confirmation'
     : entry.status === 'REVERSED'
-      ? 'Reversed / रद्द'
+      ? 'Reversed'
       : entry.status === 'DISCARDED'
-        ? 'Discarded / हटाया गया'
+        ? 'Discarded'
         : entry.customerAck === 'DISPUTED'
-          ? 'Disputed / विवाद'
+          ? 'Disputed by customer'
           : entry.customerAck === 'ACKNOWLEDGED'
-            ? 'Acknowledged / स्वीकार'
-            : 'Confirmed / पुष्टि हुई';
+            ? 'Confirmed by customer'
+            : 'Saved');
+  const credit = entry.type === LedgerEntryType.REPAYMENT;
   return (
     <View style={s.entryRow}>
       <View style={{ flex: 1 }}>
         <Text style={s.customerName}>{label}</Text>
         <Text style={s.caption}>{formatDate(entry.createdAt)} · {status}</Text>
       </View>
-      <Text style={s.customerBalance}>{formatRupees(entry.amountPaise)}</Text>
+      <Text style={[s.customerBalance, credit && { color: colors.success }]}>{credit ? '−' : '+'}{formatRupees(entry.amountPaise)}</Text>
     </View>
   );
 }
@@ -621,68 +618,56 @@ const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.surface },
   loadingText: { color: colors.muted, marginTop: 12, textAlign: 'center' },
-  shopBar: { backgroundColor: colors.white, borderBottomColor: colors.line, borderBottomWidth: 1, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center' },
-  shopName: { color: colors.navy, fontWeight: '800', fontSize: 17 },
-  shopCity: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  syncBar: { backgroundColor: '#EEF4FF', borderBottomColor: colors.line, borderBottomWidth: 1, paddingHorizontal: 12, paddingVertical: 7 },
-  syncText: { color: colors.navy, fontSize: 11, fontWeight: '700', textAlign: 'center' },
-  queuePanel: { backgroundColor: '#FFF8E8', borderBottomColor: '#EAD9A8', borderBottomWidth: 1, padding: 10, gap: 6, maxHeight: 150 },
-  queueTitle: { color: colors.navy, fontSize: 12, fontWeight: '800' },
+  syncBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.blueSoft, paddingHorizontal: 16, paddingVertical: 8 },
+  syncBarOffline: { backgroundColor: colors.warningSoft },
+  syncText: { color: colors.blue, fontSize: 13, fontWeight: '500' },
+  queuePanel: { backgroundColor: colors.warningSoft, borderBottomColor: colors.line, borderBottomWidth: 1, paddingHorizontal: 16, paddingVertical: 10, gap: 6, maxHeight: 160 },
+  queueTitle: { color: colors.warning, fontSize: 13, fontWeight: '600' },
   queueRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  queueText: { color: colors.ink, fontSize: 11, flex: 1 },
-  refreshButton: { paddingHorizontal: 12, paddingVertical: 8 },
-  refreshText: { color: colors.blue, fontWeight: '700' },
+  queueText: { color: colors.ink, fontSize: 12, flex: 1 },
   content: { flex: 1 },
-  scrollContent: { padding: 16, gap: 12, paddingBottom: 28 },
-  heading: { color: colors.navy, fontSize: 24, fontWeight: '800' },
+  scrollContent: { padding: 16, gap: 12, paddingBottom: 32 },
+  heading: { color: colors.navy, fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
   subtitle: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   languageRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  recordButton: { minHeight: 100, borderRadius: 20, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center', padding: 14 },
+  recordButton: { minHeight: 132, borderRadius: 20, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center', padding: 16, gap: 8 },
   recordingButton: { backgroundColor: colors.danger },
-  recordIcon: { fontSize: 28, color: colors.white, marginBottom: 5 },
-  recordLabel: { color: colors.white, fontWeight: '800', textAlign: 'center' },
+  recordLabel: { color: colors.white, fontWeight: '600', fontSize: 15, textAlign: 'center' },
   helper: { color: colors.muted, fontSize: 13, textAlign: 'center' },
-  card: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
-  cardTitle: { color: colors.navy, fontWeight: '800', fontSize: 17 },
-  caption: { color: colors.muted, fontSize: 12 },
-  fieldLabel: { color: colors.ink, fontWeight: '700', fontSize: 14, marginTop: 4 },
-  input: { minHeight: 48, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, color: colors.ink },
-  pill: { borderRadius: 20, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.white },
+  card: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 14, padding: 16, gap: 10 },
+  cardTitle: { color: colors.navy, fontWeight: '600', fontSize: 16 },
+  caption: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+  fieldLabel: { color: colors.muted, fontWeight: '500', fontSize: 13, marginTop: 2 },
+  input: { minHeight: 48, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 14, color: colors.ink, fontSize: 15 },
+  pill: { borderRadius: 18, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.white },
   pillActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  pillText: { color: colors.ink, fontSize: 13, fontWeight: '600' },
+  pillText: { color: colors.ink, fontSize: 13, fontWeight: '500' },
   pillTextActive: { color: colors.white },
-  actionButton: { minHeight: 48, borderRadius: 12, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10 },
-  actionButtonText: { color: colors.white, fontWeight: '800', textAlign: 'center' },
-  disabled: { opacity: 0.65 },
-  bodyText: { color: colors.ink, fontSize: 14, lineHeight: 21 },
-  bodyTextHindi: { color: colors.muted, fontSize: 14, lineHeight: 22 },
-  summaryRow: { flexDirection: 'row', gap: 6 },
-  metric: { flex: 1, minHeight: 72, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, padding: 8, justifyContent: 'center' },
-  metricValue: { color: colors.navy, fontSize: 14, fontWeight: '800' },
-  metricLabel: { color: colors.muted, fontSize: 10, marginTop: 4 },
-  customerRow: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center' },
-  customerName: { color: colors.ink, fontWeight: '700', fontSize: 15 },
-  customerBalance: { color: colors.navy, fontWeight: '800', fontSize: 15 },
-  rightAlign: { alignItems: 'flex-end', gap: 2 },
+  actionButton: { minHeight: 48, borderRadius: 12, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 12 },
+  actionButtonSecondary: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  actionButtonText: { color: colors.white, fontWeight: '600', fontSize: 15, textAlign: 'center' },
+  disabled: { opacity: 0.6 },
+  bodyText: { color: colors.ink, fontSize: 15, lineHeight: 22 },
+  summaryRow: { flexDirection: 'row', gap: 8 },
+  metric: { flex: 1, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 12, paddingVertical: 12 },
+  metricValue: { color: colors.navy, fontSize: 17, fontWeight: '700' },
+  metricLabel: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  customerRow: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  customerName: { color: colors.ink, fontWeight: '600', fontSize: 15 },
+  customerBalance: { color: colors.navy, fontWeight: '700', fontSize: 15 },
+  rightAlign: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   empty: { padding: 28, alignItems: 'center', borderRadius: 14, borderColor: colors.line, borderWidth: 1, borderStyle: 'dashed' },
   emptyText: { color: colors.muted, textAlign: 'center' },
-  balanceCard: { backgroundColor: colors.navy, borderRadius: 18, padding: 18, gap: 5 },
-  balanceAmount: { color: colors.white, fontSize: 30, fontWeight: '800' },
-  sectionTitle: { color: colors.navy, fontWeight: '800', fontSize: 18, marginTop: 8 },
-  entryRow: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 12, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  balanceCard: { backgroundColor: colors.navy, borderRadius: 16, padding: 18, gap: 4 },
+  balanceAmount: { color: colors.white, fontSize: 30, fontWeight: '700' },
+  sectionTitle: { color: colors.navy, fontWeight: '600', fontSize: 16, marginTop: 8 },
+  entryRow: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
   backButton: { alignSelf: 'flex-start', paddingVertical: 4 },
-  linkText: { color: colors.blue, fontWeight: '700' },
-  tabBar: { minHeight: 58, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', paddingBottom: Platform.OS === 'ios' ? 8 : 0 },
-  tabButton: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 10 },
-  tabText: { color: colors.muted, fontSize: 12, fontWeight: '600' },
-  tabTextActive: { color: colors.blue, fontWeight: '800' },
-  soundbox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#E5F5EA', paddingHorizontal: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#B9DEC4' },
-  soundboxIcon: { fontSize: 19 },
-  soundboxText: { flex: 1, color: '#175A2E', fontWeight: '700', fontSize: 13 },
-  dismiss: { fontSize: 22, color: colors.muted, paddingHorizontal: 6 },
-  notice: { flexDirection: 'row', gap: 10, alignItems: 'center', borderRadius: 12, backgroundColor: '#FFF1EF', borderColor: '#E6B7B1', borderWidth: 1, padding: 12 },
+  linkText: { color: colors.blue, fontWeight: '600' },
+  soundbox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.successSoft, paddingHorizontal: 16, paddingVertical: 10 },
+  soundboxText: { flex: 1, color: colors.success, fontWeight: '600', fontSize: 13 },
+  notice: { flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: colors.dangerSoft, paddingHorizontal: 16, paddingVertical: 10 },
   noticeText: { color: colors.danger, flex: 1, fontSize: 13, lineHeight: 19 },
-  retryBox: { borderRadius: 10, backgroundColor: '#FFF1EF', padding: 10, gap: 6 },
+  retryBox: { borderRadius: 10, backgroundColor: colors.dangerSoft, padding: 10, gap: 6 },
   retryButton: { alignSelf: 'flex-start', paddingVertical: 4 },
 });

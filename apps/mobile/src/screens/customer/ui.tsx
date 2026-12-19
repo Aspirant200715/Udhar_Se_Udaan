@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../ui/Text';
 import { colors } from '../../ui/theme';
 
 // Small building blocks for the customer screens, in the merchant app's visual language.
@@ -48,33 +49,33 @@ export function Row({ label, value }: { label: string; value: string }) {
 }
 
 export const ui = StyleSheet.create({
-  card: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
-  cardTitle: { color: colors.navy, fontWeight: '800', fontSize: 17 },
+  card: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 14, padding: 16, gap: 10 },
+  cardTitle: { color: colors.navy, fontWeight: '600', fontSize: 16 },
   body: { color: colors.ink, fontSize: 14, lineHeight: 21 },
   caption: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  label: { color: colors.ink, fontWeight: '700', fontSize: 14 },
-  input: { minHeight: 48, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, color: colors.ink, fontSize: 16 },
+  label: { color: colors.ink, fontWeight: '600', fontSize: 14 },
+  input: { minHeight: 48, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 14, color: colors.ink, fontSize: 16 },
   button: { minHeight: 48, borderRadius: 12, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10 },
-  buttonSecondary: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.blue },
+  buttonSecondary: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   buttonDanger: { backgroundColor: colors.danger },
-  buttonText: { color: colors.white, fontWeight: '800', textAlign: 'center' },
+  buttonText: { color: colors.white, fontWeight: '600', fontSize: 15, textAlign: 'center' },
   buttonTextSecondary: { color: colors.blue },
   disabled: { opacity: 0.5 },
-  notice: { borderRadius: 12, backgroundColor: '#FFF1EF', borderColor: '#E6B7B1', borderWidth: 1, padding: 12 },
-  noticeInfo: { backgroundColor: '#EEF5FB', borderColor: '#B9D3EA' },
-  noticeSuccess: { backgroundColor: '#E5F5EA', borderColor: '#B9DEC4' },
+  notice: { borderRadius: 12, backgroundColor: colors.dangerSoft, padding: 12 },
+  noticeInfo: { backgroundColor: colors.blueSoft },
+  noticeSuccess: { backgroundColor: colors.successSoft },
   noticeText: { color: colors.danger, fontSize: 13, lineHeight: 19 },
   noticeTextInfo: { color: colors.navy },
-  noticeTextSuccess: { color: '#175A2E', fontWeight: '700' },
+  noticeTextSuccess: { color: colors.success, fontWeight: '600' },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 4 },
   rowLabel: { color: colors.muted, fontSize: 14, flexShrink: 1 },
-  rowValue: { color: colors.ink, fontSize: 14, fontWeight: '700', textAlign: 'right', flexShrink: 1 },
-  pill: { borderRadius: 20, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.white },
+  rowValue: { color: colors.ink, fontSize: 14, fontWeight: '600', textAlign: 'right', flexShrink: 1 },
+  pill: { borderRadius: 18, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.white },
   pillActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  pillText: { color: colors.ink, fontSize: 13, fontWeight: '600' },
+  pillText: { color: colors.ink, fontSize: 13, fontWeight: '500' },
   pillTextActive: { color: colors.white },
   pills: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   screen: { padding: 16, gap: 12, paddingBottom: 32 },
-  big: { color: colors.navy, fontSize: 28, fontWeight: '800' },
-  link: { color: colors.blue, fontWeight: '700', paddingVertical: 4 },
+  big: { color: colors.navy, fontSize: 28, fontWeight: '700', letterSpacing: -0.5 },
+  link: { color: colors.blue, fontWeight: '600', paddingVertical: 4 },
 });
