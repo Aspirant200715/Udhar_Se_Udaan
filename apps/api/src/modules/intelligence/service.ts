@@ -71,4 +71,3 @@ export async function getAssessmentSnapshot(merchantCustomerId: string): Promise
 export async function getLatestAssessment(merchantCustomerId: string): Promise<CreditAssessment> {
   return (await getAssessmentSnapshot(merchantCustomerId)).assessment;
 }
-
