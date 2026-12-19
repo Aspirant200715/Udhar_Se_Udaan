@@ -36,6 +36,7 @@ enum LedgerEntryStatus {
   PENDING_CONFIRMATION
   CONFIRMED
   REVERSED
+  DISCARDED
 }
 
 enum CustomerAck {

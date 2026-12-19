@@ -639,6 +639,65 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
     expect(merchantView.json().data.khata.lastEntryAt).toBe(draft.createdAt);
   });
 
+  it('discards only own pending drafts, hides discarded rows, and treats repeat discard as a no-op', async () => {
+    const dashboardBefore = await get('/v1/merchants/me', tokenA);
+    const customerBefore = await get('/v1/ledger/my-khatas', customerTokenA);
+    const customerKhataBefore = customerBefore.json().data.find(
+      (item: { merchantCustomerId: string }) => item.merchantCustomerId === khataA,
+    );
+    const draft = await createEntry({ clientTxnId: `discard-me-${run}` });
+    const dashboardDuring = await get('/v1/merchants/me', tokenA);
+    expect(dashboardDuring.json().data.totals.pendingDraftCount)
+      .toBe(dashboardBefore.json().data.totals.pendingDraftCount + 1);
+
+    const customerDuring = await get('/v1/ledger/my-khatas', customerTokenA);
+    expect(customerDuring.json().data.find(
+      (item: { merchantCustomerId: string }) => item.merchantCustomerId === khataA,
+    ).lastEntryAt).toBe(customerKhataBefore.lastEntryAt);
+    const merchantHistoryBefore = await get(`/v1/ledger/khata/${khataA}`, tokenA);
+    expect(merchantHistoryBefore.json().data.entries.some((entry: { id: string }) => entry.id === draft.id)).toBe(true);
+
+    const discarded = await post(`/v1/ledger/entries/${draft.id}/discard`, {}, tokenA);
+    expect(discarded.statusCode, discarded.body).toBe(200);
+    expect(discarded.json().data).toMatchObject({ id: draft.id, status: 'DISCARDED' });
+    const merchantHistoryAfter = await get(`/v1/ledger/khata/${khataA}`, tokenA);
+    expect(merchantHistoryAfter.json().data.entries.some((entry: { id: string }) => entry.id === draft.id)).toBe(false);
+    const customerHistoryAfter = await get(`/v1/ledger/khata/${khataA}`, customerTokenA);
+    expect(customerHistoryAfter.json().data.entries.some((entry: { id: string }) => entry.id === draft.id)).toBe(false);
+    const dashboardAfter = await get('/v1/merchants/me', tokenA);
+    expect(dashboardAfter.json().data.totals.pendingDraftCount)
+      .toBe(dashboardBefore.json().data.totals.pendingDraftCount);
+    expect((await get('/v1/ledger/my-khatas', customerTokenA)).json().data.find(
+      (item: { merchantCustomerId: string }) => item.merchantCustomerId === khataA,
+    ).lastEntryAt).toBe(customerKhataBefore.lastEntryAt);
+    expect(await prisma.auditLog.count({ where: { entityId: draft.id, action: 'LEDGER_DRAFT_DISCARDED' } })).toBe(1);
+
+    const repeat = await post(`/v1/ledger/entries/${draft.id}/discard`, {}, tokenA);
+    expect(repeat.statusCode, repeat.body).toBe(200);
+    expect(repeat.json().data.status).toBe('DISCARDED');
+    expect(await prisma.auditLog.count({ where: { entityId: draft.id, action: 'LEDGER_DRAFT_DISCARDED' } })).toBe(1);
+
+    const confirmed = await createEntry({ clientTxnId: `confirmed-not-discardable-${run}` });
+    await post(`/v1/ledger/entries/${confirmed.id}/confirm`, {}, tokenA);
+    const forbidden = await post(`/v1/ledger/entries/${confirmed.id}/discard`, {}, tokenA);
+    expect(forbidden.statusCode).toBe(422);
+    expect(forbidden.json().error.code).toBe('INVALID_STATE_TRANSITION');
+
+    const otherMerchantDraft = await post('/v1/ledger/entries', {
+      merchantCustomerId: khataB,
+      clientTxnId: `other-merchant-draft-${run}`,
+      type: 'UDHAAR',
+      amountPaise: 100,
+      source: 'MANUAL',
+    }, tokenB, `other-merchant-draft-key-${run}`);
+    expect(otherMerchantDraft.statusCode).toBe(200);
+    const otherOwner = await post(`/v1/ledger/entries/${otherMerchantDraft.json().data.id}/discard`, {}, tokenA);
+    expect(otherOwner.statusCode).toBe(403);
+    expect((await prisma.ledgerEntry.findUniqueOrThrow({
+      where: { id: otherMerchantDraft.json().data.id },
+    })).status).toBe('PENDING_CONFIRMATION');
+  });
+
   it('shows khata access boundaries and rejects a merchant posting to another merchant’s khata', async () => {
     const forbidden = await post('/v1/ledger/entries', {
       merchantCustomerId: khataB,

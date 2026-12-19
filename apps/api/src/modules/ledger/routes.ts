@@ -157,6 +157,31 @@ const routes: FastifyPluginAsync = async (app) => {
     }),
   );
 
+  route(app, contract('POST', '/v1/ledger/entries/:id/discard'), async ({ req, params }) =>
+    withTxRetry(async (tx) => {
+      const entry = await getLockedEntry(tx, params!.id);
+      if (!entry) throw new AppError('NOT_FOUND', 'Ledger entry not found');
+      requireMerchantKhata(entry, authOf(req).userId);
+      if (entry.status === 'DISCARDED') return toEntry(entry);
+      if (entry.status !== 'PENDING_CONFIRMATION') {
+        throw new AppError('INVALID_STATE_TRANSITION', `Cannot discard an entry in ${entry.status} state`);
+      }
+      const changed = await tx.ledgerEntry.updateMany({
+        where: { id: entry.id, status: 'PENDING_CONFIRMATION' },
+        data: { status: 'DISCARDED' },
+      });
+      if (changed.count !== 1) {
+        const current = await tx.ledgerEntry.findUniqueOrThrow({ where: { id: entry.id } });
+        if (current.status === 'DISCARDED') return toEntry(current);
+        throw new AppError('INVALID_STATE_TRANSITION', `Cannot discard an entry in ${current.status} state`);
+      }
+      await audit(tx, 'LEDGER_DRAFT_DISCARDED', { type: 'LedgerEntry', id: entry.id }, {
+        merchantCustomerId: entry.merchantCustomerId,
+      }, req);
+      return toEntry({ ...entry, status: 'DISCARDED' });
+    }),
+  );
+
   route(app, contract('POST', '/v1/ledger/entries/:id/reverse', true), async ({ req, params, body }, tx) => {
     const auth = authOf(req);
     const entry = await getLockedEntry(tx, params!.id);
@@ -455,9 +480,11 @@ const routes: FastifyPluginAsync = async (app) => {
   route(app, contract('GET', '/v1/ledger/khata/:merchantCustomerId'), async ({ req, params, query }) => {
     const auth = authOf(req);
     await assertKhataAccess(auth, params!.merchantCustomerId);
-    const visibleEntryWhere = {
+    const visibleEntryWhere: Prisma.LedgerEntryWhereInput = {
       merchantCustomerId: params!.merchantCustomerId,
-      ...(auth.role === 'CUSTOMER' ? { status: { not: 'PENDING_CONFIRMATION' as const } } : {}),
+      status: auth.role === 'CUSTOMER'
+        ? { notIn: ['PENDING_CONFIRMATION', 'DISCARDED'] }
+        : { not: 'DISCARDED' },
     };
     if (query!.cursor) {
       const cursor = await prisma.ledgerEntry.findFirst({
@@ -518,6 +545,7 @@ const routes: FastifyPluginAsync = async (app) => {
       include: {
         merchant: { select: { shopName: true } },
         entries: {
+          where: { status: { notIn: ['PENDING_CONFIRMATION', 'DISCARDED'] } },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 1,
           select: { createdAt: true },

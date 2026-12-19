@@ -9,11 +9,13 @@ export type LedgerEntryType = (typeof LedgerEntryType)[keyof typeof LedgerEntryT
 export const LedgerEntryDirection = { INCREASE: 'INCREASE', DECREASE: 'DECREASE' } as const;
 export type LedgerEntryDirection = (typeof LedgerEntryDirection)[keyof typeof LedgerEntryDirection];
 
-// PENDING_CONFIRMATION: extracted from voice, merchant has not confirmed yet. Never counts in balances.
+// PENDING_CONFIRMATION: unconfirmed draft. DISCARDED: merchant explicitly abandoned a draft.
+// Neither state counts in balances.
 export const LedgerEntryStatus = {
   PENDING_CONFIRMATION: 'PENDING_CONFIRMATION',
   CONFIRMED: 'CONFIRMED',
   REVERSED: 'REVERSED',
+  DISCARDED: 'DISCARDED',
 } as const;
 export type LedgerEntryStatus = (typeof LedgerEntryStatus)[keyof typeof LedgerEntryStatus];
 
