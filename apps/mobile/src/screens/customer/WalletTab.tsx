@@ -11,6 +11,7 @@ import { formatDate, formatRupees, parseRupeesToPaise } from '../merchant/format
 import { PaymentStatusCard, type PayState } from './PaymentStatusCard';
 import { pendingStore, settlePending, type PendingWrite } from './pending';
 import { bindSession } from './submit';
+import { useBack } from '../../ui/useBack';
 import { Button, Card, Notice, Row, ui } from './ui';
 
 /** The seeded demo shop. Used when the camera is unavailable or permission is denied. */
@@ -54,6 +55,7 @@ export function WalletTab({ ownerUserId, onOpenCredit }: { ownerUserId: string; 
   useEffect(() => { void load(); }, [load]);
 
   const back = () => { setView({ name: 'home' }); void load(); };
+  useBack(view.name !== 'home', back);
 
   if (account === 'none') {
     return (
@@ -207,7 +209,7 @@ function PayScreen({ ownerUserId, qr, onPending, onCancel }: {
         <Card title={t('Pay {shop}', { shop: payee.shopName })}>
           <Text style={ui.caption}>{t('Verified shop for this QR. Check the name before you pay.')}</Text>
           <Text style={ui.label}>{t('Amount (₹)')}</Text>
-          <TextInput value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" placeholder="0" style={[ui.input, { fontSize: 24 }]} accessibilityLabel={t('Amount in rupees')} />
+          <TextInput autoFocus value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" placeholder="0" style={[ui.input, { fontSize: 24 }]} accessibilityLabel={t('Amount in rupees')} />
           {amountText && !amountPaise ? <Notice text={t('Enter an amount like 120 or 120.50.')} /> : null}
           <Button
             label={amountPaise ? t('Pay {amount} to {shop}', { amount: formatRupees(amountPaise), shop: payee.shopName }) : t('Pay')}

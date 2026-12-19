@@ -34,10 +34,12 @@ export function VoiceReviewForm({
   onConfirm,
 }: Props) {
   const { t } = useI18n();
-  const candidateIds = new Set(extraction?.candidates.map((candidate) => candidate.merchantCustomerId) ?? []);
-  const suggested = customers.filter((customer) => candidateIds.has(customer.id));
+  // Top matches by score first; the rest stay available below. Nothing is preselected.
+  const top = [...(extraction?.candidates ?? [])].sort((a, b) => b.score - a.score).slice(0, 3);
+  const candidateIds = new Set(top.map((candidate) => candidate.merchantCustomerId));
+  const suggested = top.flatMap((c) => customers.filter((customer) => customer.id === c.merchantCustomerId));
   const otherCustomers = customers.filter((customer) => !candidateIds.has(customer.id));
-  const availableCandidates = (extraction?.candidates ?? [])
+  const availableCandidates = top
     .filter((candidate) => !customers.some((customer) => customer.id === candidate.merchantCustomerId))
     .map((candidate) => ({ id: candidate.merchantCustomerId, displayName: candidate.displayName }));
   const selectedName =

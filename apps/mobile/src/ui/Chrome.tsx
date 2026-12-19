@@ -1,11 +1,10 @@
-import type { ComponentProps, ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 import { colors } from './theme';
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
 
 /** Top bar below the status bar: title, optional subtitle, optional icon actions. */
 export function Header({ title, subtitle, actions }: {
@@ -20,7 +19,7 @@ export function Header({ title, subtitle, actions }: {
       </View>
       {actions?.map((a) => (
         <Pressable key={a.label} onPress={a.onPress} accessibilityRole="button" accessibilityLabel={a.label} hitSlop={10} style={s.iconButton}>
-          <Ionicons name={a.icon} size={22} color={colors.navy} />
+          <Icon name={a.icon} color={colors.navy} />
         </Pressable>
       ))}
     </View>
@@ -29,16 +28,24 @@ export function Header({ title, subtitle, actions }: {
 
 /** Bottom tabs above the system navigation bar. */
 export function TabBar<T extends string>({ tabs, active, onChange }: {
-  tabs: Array<{ id: T; label: string; icon: IconName; activeIcon: IconName }>; active: T; onChange: (id: T) => void;
+  tabs: Array<{ id: T; label: string; icon: IconName }>; active: T; onChange: (id: T) => void;
 }) {
   const insets = useSafeAreaInsets();
+  // Hidden while typing, so the keyboard leaves room for the form instead of the tabs.
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  if (keyboard) return null;
   return (
     <View style={[s.tabBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
       {tabs.map((tab) => {
         const on = tab.id === active;
         return (
           <Pressable key={tab.id} onPress={() => onChange(tab.id)} style={s.tab} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label}>
-            <Ionicons name={on ? tab.activeIcon : tab.icon} size={22} color={on ? colors.blue : colors.muted} />
+            <Icon name={tab.icon} color={on ? colors.blue : colors.muted} strong={on} />
             <Text style={[s.tabText, on && s.tabTextActive]} numberOfLines={1}>{tab.label}</Text>
           </Pressable>
         );

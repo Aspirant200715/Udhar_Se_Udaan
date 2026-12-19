@@ -11,7 +11,8 @@ import type { VoiceExtraction } from '@udaan/shared';
 import { api } from '../../api/client';
 import { useI18n } from '../../i18n';
 
-const VOICE_LIMIT_MS = 30_000;
+// Just under 30 s: Sarvam and Gnani both reject clips longer than 30 s, and the stop is not instant.
+const VOICE_LIMIT_MS = 29_000;
 const AUDIO_BASE64_LIMIT = 900_000;
 
 export function useVoiceRecorder(language: string, disabled: boolean) {

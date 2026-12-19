@@ -6,6 +6,8 @@ import type { KhataDetailData, MyKhataData } from '@udaan/shared';
 import { customerApi } from '../../api/customer';
 import { colors } from '../../ui/theme';
 import { formatDate, formatRupees } from '../merchant/format';
+import { Icon } from '../../ui/Icon';
+import { useBack } from '../../ui/useBack';
 import { Button, Card, Notice, ui } from './ui';
 
 type Entry = KhataDetailData['entries'][number];
@@ -24,6 +26,7 @@ export function KhataTab() {
     else setError(res.error.message);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useBack(!!open, () => { setOpen(null); void load(); });
 
   if (open) return <KhataDetailView khata={open} onBack={() => { setOpen(null); void load(); }} />;
 
@@ -45,6 +48,7 @@ export function KhataTab() {
             {k.pendingAckCount > 0 ? <Text style={[ui.caption, { color: colors.blue, fontWeight: '600' }]}>{t('{count} to check', { count: k.pendingAckCount })}</Text> : null}
           </View>
           <Text style={{ color: colors.navy, fontWeight: '700', fontSize: 16 }}>{formatRupees(k.outstandingPaise)}</Text>
+          <Icon name="chevron" size={18} color={colors.muted} />
         </Pressable>
       ))}
     </ScrollView>

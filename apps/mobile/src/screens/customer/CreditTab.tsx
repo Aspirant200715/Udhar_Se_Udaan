@@ -127,7 +127,7 @@ function Invitation({ items, onLearn, onContinue }: { items: MyInvitationData; o
     <Wrap>
       <Card title={t('You are invited to try Postpaid')}>
         <Text style={ui.body}>{t('Your repayments at {shop} are why you see this invitation:', { shop: best.shopName })}</Text>
-        {best.reasons.map((r) => <Text key={r.code} style={ui.body}>• {r.text}</Text>)}
+        {best.reasons.slice(0, 3).map((r) => <Text key={r.code} style={ui.body}>• {r.text}</Text>)}
         <Notice tone="info" text={t('This is an invitation, not a loan approval. A lender decides only after you agree to share your khata.')} />
         <Button label={t('Ask questions in your language')} onPress={onLearn} />
         <Button label={t('Continue')} tone="secondary" onPress={onContinue} />
@@ -301,7 +301,8 @@ function LenderResult({ assessment, onSeeOffer }: { assessment: LenderAssessment
   return (
     <Wrap>
       <Card title={title}>
-        {assessment.reasons.map((r) => <Text key={r} style={ui.body}>• {r}</Text>)}
+        {/* reasons[0] is the 'simulated lender' header; the caption below says it */}
+        {assessment.reasons.slice(1).map((r) => <Text key={r} style={ui.body}>• {r}</Text>)}
         <Text style={ui.caption}>{t('Simulated lender. No real lender was contacted.')}</Text>
         {offered ? <Button label={t('Read the Key Fact Statement')} onPress={onSeeOffer} /> : null}
       </Card>

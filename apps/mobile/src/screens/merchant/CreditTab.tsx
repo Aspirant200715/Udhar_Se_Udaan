@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../../ui/Icon';
 import { useI18n } from '../../i18n';
 import { Text } from '../../ui/Text';
 import { ShortlistBand, type CreditAssessment, type MerchantCustomer } from '@udaan/shared';
@@ -45,7 +45,7 @@ export function CreditTab() {
           <Text style={s.subtitle}>{t('Customers who repay well. This is not a lending decision.')}</Text>
         </View>
         <Pressable onPress={() => { void load(); }} accessibilityRole="button" accessibilityLabel={t('Refresh')} hitSlop={10}>
-          <Ionicons name="refresh" size={22} color={colors.navy} />
+          <Icon name="refresh" color={colors.navy} />
         </Pressable>
       </View>
       {loading && !result ? <ActivityIndicator color={colors.blue} /> : null}

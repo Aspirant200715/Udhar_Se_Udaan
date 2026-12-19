@@ -40,7 +40,8 @@ export async function syncPendingOperations(
 
     // A ledger write for a locally-created customer must wait for that customer's server ID.
     let operation = candidate;
-    if (candidate.localCustomerId) {
+    // (Not the CUSTOMER operation itself: it is what creates that server ID.)
+    if (candidate.kind !== 'CUSTOMER' && candidate.localCustomerId) {
       const customer = await store.getLocalCustomer(candidate.localCustomerId, ownerUserId);
       if (!customer) {
         await store.failOperation(

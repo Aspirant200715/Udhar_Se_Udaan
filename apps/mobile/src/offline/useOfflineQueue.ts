@@ -17,6 +17,8 @@ export function useOfflineQueue(
   const [queueError, setQueueError] = useState<string | null>(null);
   const queueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queueRunning = useRef(false);
+  const rerunRequested = useRef(false);
+  const syncQueueRef = useRef<(() => Promise<void>) | null>(null);
 
   const refreshOfflineState = useCallback(async () => {
     if (!ownerUserId) return;
@@ -29,8 +31,11 @@ export function useOfflineQueue(
   }, [ownerUserId]);
 
   const syncQueue = useCallback(async () => {
-    if (!ownerUserId || queueRunning.current || networkConnected === false) return;
+    if (!ownerUserId || networkConnected === false) return;
+    // A sync already running may have listed the queue before this new entry: run once more after it.
+    if (queueRunning.current) { rerunRequested.current = true; return; }
     queueRunning.current = true;
+    rerunRequested.current = false;
     setQueueBusy(true);
     setQueueError(null);
     try {
@@ -46,8 +51,10 @@ export function useOfflineQueue(
     } finally {
       queueRunning.current = false;
       setQueueBusy(false);
+      if (rerunRequested.current) void syncQueueRef.current?.();
     }
   }, [afterSync, networkConnected, ownerUserId, refreshOfflineState]);
+  syncQueueRef.current = syncQueue;
 
   useEffect(() => {
     void refreshOfflineState().then(() => { void syncQueue(); }).catch(() => {

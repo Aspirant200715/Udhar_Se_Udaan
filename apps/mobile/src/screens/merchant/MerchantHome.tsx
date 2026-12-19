@@ -9,10 +9,11 @@ import {
   View,
 } from 'react-native';
 import * as Speech from 'expo-speech';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../../ui/Icon';
 import { LANGS, useI18n } from '../../i18n';
 import { Header, TabBar } from '../../ui/Chrome';
 import { Text, TextInput } from '../../ui/Text';
+import { useBack } from '../../ui/useBack';
 import {
   EntrySource,
   LedgerEntryType,
@@ -63,6 +64,9 @@ export default function MerchantHome() {
   const [write, setWrite] = useState<WriteState>({ busy: false, error: null });
   const [selectedCustomer, setSelectedCustomer] = useState<MerchantCustomer | null>(null);
   const [detail, setDetail] = useState<KhataDetail | null>(null);
+  useBack(!!selectedCustomer || tab !== 'Speak', () => {
+    if (selectedCustomer) { setSelectedCustomer(null); setDetail(null); } else setTab('Speak');
+  });
   const [customerId, setCustomerId] = useState('');
   const [amountText, setAmountText] = useState('');
   const [entryType, setEntryType] = useState<typeof LedgerEntryType.UDHAAR | typeof LedgerEntryType.REPAYMENT>(LedgerEntryType.UDHAAR);
@@ -86,15 +90,26 @@ export default function MerchantHome() {
   } = voice;
   const languageRef = useRef(language);
   languageRef.current = language;
+  const selectedRef = useRef(selectedCustomer);
+  selectedRef.current = selectedCustomer;
   const afterQueueSync = useCallback(async (operations: Array<{ kind: OfflineOperation['kind']; customerName: string }>) => {
     await refreshDashboard();
+    // The open khata changed on the server once its queued entry synced: reload it (ignore if the user moved on).
+    const open = selectedRef.current;
+    if (open && !('offlineLocalId' in open)) {
+      const fresh = await refreshDetail(open);
+      if (fresh && selectedRef.current?.id === open.id) {
+        setDetail(fresh);
+        setSelectedCustomer(fresh.khata);
+      }
+    }
     for (const operation of operations) {
       if (operation.kind === 'CUSTOMER') continue;
       const message = t(operation.kind === 'REPAYMENT' ? 'Repayment for {name} synced' : 'Udhaar for {name} synced', { name: operation.customerName });
       setSoundboxMessage(message);
       try { Speech.speak(message, { language: languageRef.current, rate: 0.9 }); } catch { /* visual notice remains */ }
     }
-  }, [refreshDashboard, t]);
+  }, [refreshDashboard, refreshDetail, t]);
   const offlineQueue = useOfflineQueue(ownerUserId, afterQueueSync);
   const {
     networkConnected,
@@ -324,7 +339,7 @@ export default function MerchantHome() {
   }
 
   return (
-    <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <Header
         title={summary?.merchant.shopName ?? t('My shop')}
         subtitle={summary?.merchant.city}
@@ -332,16 +347,16 @@ export default function MerchantHome() {
       />
       {soundboxMessage ? (
         <View style={s.soundbox} accessibilityLiveRegion="polite">
-          <Ionicons name="volume-high" size={18} color={colors.success} />
+          <Icon name="volume" size={18} color={colors.success} />
           <Text style={s.soundboxText}>{soundboxMessage}</Text>
-          <Pressable onPress={() => setSoundboxMessage(null)} accessibilityLabel={t('Dismiss')} hitSlop={10}><Ionicons name="close" size={18} color={colors.muted} /></Pressable>
+          <Pressable onPress={() => setSoundboxMessage(null)} accessibilityLabel={t('Dismiss')} hitSlop={10}><Icon name="close" size={18} color={colors.muted} /></Pressable>
         </View>
       ) : null}
       {loadError ? <Notice message={loadError} onClose={() => setLoadError(null)} /> : null}
       {queueError ? <View style={s.notice}><Text style={s.noticeText}>{queueError}</Text></View> : null}
       {networkConnected === false || queueBusy ? (
         <View style={[s.syncBar, networkConnected === false && s.syncBarOffline]} accessibilityLiveRegion="polite">
-          <Ionicons name={networkConnected === false ? 'cloud-offline-outline' : 'sync'} size={15} color={networkConnected === false ? colors.warning : colors.blue} />
+          <Icon name={networkConnected === false ? 'offline' : 'sync'} size={15} color={networkConnected === false ? colors.warning : colors.blue} />
           <Text style={[s.syncText, networkConnected === false && { color: colors.warning }]}>
             {networkConnected === false ? t('Offline. New entries are saved on this phone.') : t('Syncing saved entries…')}
           </Text>
@@ -394,7 +409,7 @@ export default function MerchantHome() {
               accessibilityState={{ disabled: voiceBusy || write.busy }}
               style={[s.recordButton, recording && s.recordingButton, (voiceBusy || write.busy) && s.disabled]}
             >
-              {voiceBusy ? <ActivityIndicator color={colors.white} /> : <Ionicons name={recording ? 'stop' : 'mic'} size={34} color={colors.white} />}
+              {voiceBusy ? <ActivityIndicator color={colors.white} /> : <Icon name={recording ? 'stop' : 'mic'} size={34} color={colors.white} />}
               <Text style={s.recordLabel}>{recording ? t('Recording {seconds}s of 30. Release to stop.', { seconds: Math.min(30, Math.floor(recorderState.durationMillis / 1000)) }) : voiceBusy ? t('Listening…') : t('Hold to talk')}</Text>
             </Pressable>
             {recording ? <Text style={s.helper}>{t('Recording stops automatically at 30 seconds.')}</Text> : null}
@@ -462,7 +477,7 @@ export default function MerchantHome() {
                   style={s.input}
                   accessibilityLabel={t('Search customers')}
                 />
-                <ActionButton tone={showCreateCustomer ? 'secondary' : 'primary'} label={showCreateCustomer ? t('Cancel') : t('Add customer')} onPress={() => { setShowCreateCustomer((value) => !value); setLoadError(null); }} />
+                <ActionButton tone={showCreateCustomer ? 'secondary' : 'primary'} label={showCreateCustomer ? t('Cancel') : t('Add customer')} onPress={() => { setShowCreateCustomer((value) => !value); setLoadError(null); setNewCustomerName(''); setNewCustomerDisplayName(''); setNewCustomerPhone(''); }} />
                 {showCreateCustomer ? (
                   <View style={s.card}>
                     <Text style={s.cardTitle}>{t('New customer')}</Text>
@@ -483,7 +498,7 @@ export default function MerchantHome() {
                     </View>
                     <View style={s.rightAlign}>
                       <Text style={s.customerBalance}>{formatRupees(customer.outstandingPaise)}</Text>
-                      <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+                      <Icon name="chevron" size={16} color={colors.muted} />
                     </View>
                   </Pressable>
                 )) : <EmptyState title={search ? t('No matching customers') : t('No customers yet')} />}
@@ -523,10 +538,10 @@ export default function MerchantHome() {
         active={tab}
         onChange={(item) => { setTab(item); setLoadError(null); }}
         tabs={[
-          { id: 'Speak', label: t('Speak'), icon: 'mic-outline', activeIcon: 'mic' },
-          { id: 'Khata', label: t('Khata'), icon: 'book-outline', activeIcon: 'book' },
-          { id: 'Credit', label: t('Credit'), icon: 'trending-up-outline', activeIcon: 'trending-up' },
-          { id: 'Profile', label: t('Profile'), icon: 'person-outline', activeIcon: 'person' },
+          { id: 'Speak', label: t('Speak'), icon: 'mic' },
+          { id: 'Khata', label: t('Khata'), icon: 'book' },
+          { id: 'Credit', label: t('Credit'), icon: 'trend' },
+          { id: 'Profile', label: t('Profile'), icon: 'user' },
         ]}
       />
     </KeyboardAvoidingView>
@@ -539,7 +554,6 @@ function SummaryCards({ summary }: { summary: MerchantSummary | null }) {
     <View style={s.summaryRow}>
       <Metric label={t('To collect')} value={summary ? formatRupees(summary.totals.outstandingPaise) : '—'} wide />
       <Metric label={t('Customers')} value={String(summary?.totals.customerCount ?? '—')} />
-      <Metric label={t('Over 30 days')} value={String(summary?.totals.lateCustomerCount ?? '—')} />
     </View>
   );
 }
@@ -569,7 +583,7 @@ function Notice({ message, onClose }: { message: string; onClose: () => void }) 
   return (
     <View style={s.notice} accessibilityLiveRegion="polite">
       <Text style={s.noticeText}>{message}</Text>
-      <Pressable onPress={onClose} accessibilityLabel="Dismiss message" hitSlop={10}><Ionicons name="close" size={18} color={colors.danger} /></Pressable>
+      <Pressable onPress={onClose} accessibilityLabel="Dismiss message" hitSlop={10}><Icon name="close" size={18} color={colors.danger} /></Pressable>
     </View>
   );
 }

@@ -48,7 +48,7 @@ export default function LoginScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={[s.screen, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={[s.screen, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={s.langRow}>
         {LANGS.map((l) => (
           <Pressable key={l.code} onPress={() => setLang(l.code)} accessibilityRole="button" accessibilityState={{ selected: lang === l.code }} style={[s.lang, lang === l.code && s.langActive]}>
@@ -77,6 +77,8 @@ export default function LoginScreen() {
               placeholder="98765 43210"
               accessibilityLabel={t('Mobile number')}
               maxLength={10}
+              returnKeyType="send"
+              onSubmitEditing={() => { if (phoneValid && !busy) void sendOtp(); }}
             />
           </View>
           <Button label={t('Send OTP')} onPress={sendOtp} disabled={!phoneValid || busy} busy={busy} />
@@ -94,6 +96,8 @@ export default function LoginScreen() {
             accessibilityLabel={t('One-time password')}
             maxLength={6}
             autoFocus
+            returnKeyType="done"
+            onSubmitEditing={() => { if (otpValid && !busy) void confirmOtp(step.phone); }}
           />
           {__DEV__ ? <Text style={s.hint}>{t('Demo: the OTP is simulated (123456).')}</Text> : null}
           <Button label={t('Verify and continue')} onPress={() => confirmOtp(step.phone)} disabled={!otpValid || busy} busy={busy} />

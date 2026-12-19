@@ -96,4 +96,17 @@ describe('offline sync queue', () => {
     });
     expect(fake.failed).toEqual([{ state: SyncState.FAILED, attempts: 1, nextAttemptAt: 0 }]);
   });
+
+  it('sends a new-customer operation instead of waiting for its own server ID', async () => {
+    const customerOp: OfflineOperation = {
+      ...pendingOperation(), id: 'local-1', kind: 'CUSTOMER', merchantCustomerId: undefined, localCustomerId: 'local-1',
+      customerName: 'Meena akka', payload: { phone: '+919876500011', name: 'Meena Kumari', displayName: 'Meena akka' } as never,
+    };
+    const fake = fakeStore(customerOp);
+    fake.store.getLocalCustomer = async () => ({ localId: 'local-1', serverId: null, state: SyncState.PENDING } as never);
+    const send = vi.fn().mockResolvedValue({ ok: true, kind: 'customer', customer: { id: 'server-1' } });
+    const result = await syncPendingOperations('merchant-a', 10, { store: fake.store, send });
+    expect(send).toHaveBeenCalledOnce();
+    expect(result.syncedCount).toBe(1);
+  });
 });
