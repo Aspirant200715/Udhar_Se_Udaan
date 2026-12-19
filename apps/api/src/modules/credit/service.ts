@@ -32,7 +32,8 @@ export function buildKfs(limitPaise: number): KFS {
 }
 
 /**
- * Called inside the lender assessment's transaction when the decision is APPROVED. A customer who
+ * Called inside the lender assessment's transaction, which holds the Customer row lock (the same lock
+ * offer acceptance takes), when the decision is APPROVED. A customer who
  * already has an account gets no new offer (one account per customer). Open offers are superseded
  * so only the newest terms can be accepted. Returns the new offer id, or null.
  */

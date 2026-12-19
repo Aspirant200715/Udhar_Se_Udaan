@@ -74,8 +74,11 @@ const routes: FastifyPluginAsync<AuthModuleOptions> = async (app, opts) => {
 
   route(app, contract('POST', '/v1/consent/assessments', true), async ({ req, body }, tx) => {
     const customerId = customerIdOf(req);
-    // The lock makes the consent check and the data read atomic: a revoke waits until we commit,
-    // and an assessment that starts after a revoke sees REVOKED.
+    // Same lock order as grant and offer acceptance (Customer → ConsentRecord/CreditOffer): an approval
+    // can't create an offer while an accept is activating an account for this customer.
+    await tx.$queryRaw`SELECT "id" FROM "Customer" WHERE "id" = ${customerId} FOR UPDATE`;
+    // The consent lock makes the consent check and the data read atomic: a revoke waits until we
+    // commit, and an assessment that starts after a revoke sees REVOKED.
     const consent = await lockConsent(tx, body.consentId, customerId);
     const scope = consent.scope as string[];
     const missing = ASSESSMENT_SCOPES.filter((s) => !scope.includes(s));

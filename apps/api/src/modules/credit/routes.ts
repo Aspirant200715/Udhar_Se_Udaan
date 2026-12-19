@@ -24,7 +24,8 @@ const routes: FastifyPluginAsync = async (app) => {
       where: { customerId: customerIdOf(req) },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
-    const now = new Date();
+    // Database clock, like acceptance and the expiry job, so the list never disagrees with them.
+    const [{ now }] = await prisma.$queryRaw<[{ now: Date }]>`SELECT now() AS "now"`;
     return rows.map((row) => toOffer(row, now));
   });
 

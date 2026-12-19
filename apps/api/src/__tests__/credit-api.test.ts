@@ -176,12 +176,37 @@ describe.skipIf(!hasDatabase)('credit offers and Postpaid activation API', () =>
     expect((await accept(who, expired!.id, expired!.kfsVersion)).json().error.code).toBe('OFFER_EXPIRED');
   }, TIMEOUT);
 
-  it('expires offers at the given time without touching accepted ones', async () => {
+  it('expires stale offers without touching accepted ones', async () => {
     const { who, offers } = await customerWithOffers([2 * DAY_MS, 3 * DAY_MS]);
     expect((await accept(who, offers[0]!.id, offers[0]!.kfsVersion)).statusCode).toBe(200);
-    await expireOffers(new Date(Date.now() + 10 * DAY_MS));
+    // Age only this customer's offers, so the job never touches other test files' data.
+    await prisma.creditOffer.updateMany({ where: { customerId: who.id }, data: { expiresAt: new Date(Date.now() - DAY_MS) } });
+    await expireOffers();
     const rows = await prisma.creditOffer.findMany({ where: { customerId: who.id }, orderBy: { expiresAt: 'asc' } });
     expect(rows.map((r) => r.status)).toEqual(['ACCEPTED', 'EXPIRED']);
+  }, TIMEOUT);
+
+  it('never leaves an open offer for a customer whose account activated during a concurrent approval', async () => {
+    const phone = DEMO_PROFILES.find((profile) => profile.key === 'deepa')!.phone;
+    const customer = await prisma.customer.findUniqueOrThrow({ where: { phone } });
+    customerIds.push(customer.id);
+    const deepa = { id: customer.id, phone, token: tokenFor(customer.userId ?? randomUUID(), 'CUSTOMER', null, customer.id) };
+    otpStore.issue(phone);
+    const consent = await call('POST', '/v1/consent', deepa.token, { purpose: 'LENDER_DATA_SHARE', scope: ['KHATA_SUMMARY', 'REPAYMENT_HISTORY'], otp: OTP });
+    const consentId = consent.json().data.id as string;
+    expect((await call('POST', '/v1/consent/assessments', deepa.token, { consentId })).json().data.decision).toBe('APPROVED');
+    const [offer] = (await call('GET', '/v1/credit/offers', deepa.token)).json().data as Array<{ id: string; kfs: { version: string } }>;
+
+    const [accepted, approved] = await Promise.all([
+      accept(deepa, offer!.id, offer!.kfs.version),
+      call('POST', '/v1/consent/assessments', deepa.token, { consentId }),
+    ]);
+    expect(approved.statusCode).toBe(200);
+    const accounts = await prisma.postpaidAccount.count({ where: { customerId: deepa.id } });
+    const open = await prisma.creditOffer.count({ where: { customerId: deepa.id, status: 'OFFERED' } });
+    // Either order is valid, but never an account and an acceptable offer at the same time.
+    if (accepted.statusCode === 200) expect([accounts, open]).toEqual([1, 0]);
+    else expect([accepted.json().error.code, accounts, open]).toEqual(['OFFER_EXPIRED', 0, 1]);
   }, TIMEOUT);
 
   it('hides other customers\' offers and blocks merchants', async () => {
