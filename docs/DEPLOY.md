@@ -31,7 +31,7 @@ eas build -p android --profile preview
 The build ends with a link and a QR code. Anyone can open it on Android to download and install the APK; they need to allow "install from this source" the first time. iPhone builds need a paid Apple developer account.
 
 ## Resetting the demo
-Re-deploy on Render, or run `npm run -w apps/api seed` with the Neon `DATABASE_URL`. Demo accounts keep the same IDs, so installed apps stay logged in.
+Re-deploy on Render, or run `npm run -w apps/api db:seed` with the Neon `DATABASE_URL`. Demo accounts keep the same IDs, so installed apps stay logged in.
 
 ## What is still simulated
 OTP, KYC, the lender, settlement, and money movement on repayment. See `docs/DEMO.md` and issue #33 before using real data.
