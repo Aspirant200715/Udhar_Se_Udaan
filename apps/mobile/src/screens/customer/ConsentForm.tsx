@@ -18,6 +18,9 @@ export type ConsentFormProps = {
   onOtpChange: (otp: string) => void;
   onSendOtp: () => void;
   onSubmit: () => void;
+  onResendOtp: () => void;
+  /** True while an earlier submit's outcome is unknown: the payload must not change before it is resent. */
+  locked: boolean;
   busy: boolean;
   error: string | null;
 };
@@ -28,16 +31,16 @@ export function ConsentForm(props: ConsentFormProps) {
   const canSubmit = !props.busy && !missingRequired && !!props.otpSentTo && otpReady;
   return (
     <Card title="Share your khata with the lender">
-      <Text style={ui.body}>The lender sees only what you tick below, only for this credit check. You can stop sharing any time in Settings.</Text>
+      <Text style={ui.body}>The lender can read only what you tick below, for credit checks, until you revoke it. You can stop sharing any time in Settings; it takes effect immediately.</Text>
       {SCOPES.map(({ scope, title, detail, required }) => {
         const on = props.selected.includes(scope);
         return (
           <Pressable
             key={scope}
             testID={`scope-${scope}`}
-            onPress={() => props.onToggle(scope)}
+            onPress={props.locked ? undefined : () => props.onToggle(scope)}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: on }}
+            accessibilityState={{ checked: on, disabled: props.locked }}
             style={[ui.pill, { borderRadius: 12, paddingVertical: 10 }, on && ui.pillActive]}
           >
             <Text style={[ui.label, on && ui.pillTextActive]}>{on ? '☑' : '☐'} {title}{required ? ' · needed' : ''}</Text>
@@ -52,6 +55,7 @@ export function ConsentForm(props: ConsentFormProps) {
           <Text style={ui.label}>OTP sent to {props.otpSentTo}</Text>
           <TextInput
             testID="consent-otp"
+            editable={!props.locked}
             value={props.otp}
             onChangeText={(value: string) => props.onOtpChange(value.replace(/\D/g, '').slice(0, 6))}
             keyboardType="number-pad"
@@ -61,10 +65,12 @@ export function ConsentForm(props: ConsentFormProps) {
             accessibilityLabel="OTP"
           />
           <Text style={ui.caption}>Demo: the OTP is simulated (123456). No SMS is sent.</Text>
+          {!props.locked ? <Pressable testID="resend-otp" onPress={props.busy ? undefined : props.onResendOtp} accessibilityRole="button"><Text style={ui.link}>Resend OTP</Text></Pressable> : null}
         </View>
       ) : (
         <Button testID="send-otp" label="Send OTP to agree" onPress={props.onSendOtp} disabled={props.busy || missingRequired} />
       )}
+      {props.locked ? <Notice tone="info" text="Checking whether your consent was saved. Your choices stay as sent until we know." /> : null}
       {props.error ? <Notice text={props.error} /> : null}
       {props.otpSentTo ? (
         <Button testID="give-consent" label={props.busy ? 'Saving…' : 'I agree, share for this check'} onPress={props.onSubmit} disabled={!canSubmit} />

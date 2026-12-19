@@ -12,7 +12,7 @@ export const AGENT_LANGUAGES: Array<{ code: AgentLanguage; label: string; speech
 export const AGENT_TOPICS = ['what', 'cost', 'late', 'data', 'notApproval'] as const;
 export type AgentTopic = (typeof AGENT_TOPICS)[number];
 
-/** Terms the answers quote. Before an offer exists these are the pilot defaults; the KFS is final. */
+/** Terms the answers quote: illustrative pilot defaults before an offer exists. The offer's KFS is binding. */
 export type AgentTerms = { interestFreeDays: number; lateFeePaise: number };
 export const PILOT_TERMS: AgentTerms = { interestFreeDays: 30, lateFeePaise: 5_000 };
 
@@ -30,7 +30,7 @@ const SCRIPTS: Record<AgentLanguage, Script> = {
     },
     late: {
       question: 'What if I pay late?',
-      answer: (t) => `If you pay after the due date, a late fee of ${formatRupees(t.lateFeePaise)} applies. Paying on time keeps your limit.`,
+      answer: (t) => `The Key Fact Statement lists a late fee of ${formatRupees(t.lateFeePaise)} for paying after the due date. Paying on time keeps your limit.`,
     },
     data: {
       question: 'Who sees my khata?',
@@ -52,7 +52,7 @@ const SCRIPTS: Record<AgentLanguage, Script> = {
     },
     late: {
       question: 'देर से चुकाने पर क्या होगा?',
-      answer: (t) => `देय तारीख के बाद चुकाने पर ${formatRupees(t.lateFeePaise)} विलंब शुल्क लगेगा। समय पर चुकाने से आपकी सीमा बनी रहती है।`,
+      answer: (t) => `देय तारीख के बाद चुकाने पर KFS में ${formatRupees(t.lateFeePaise)} विलंब शुल्क लिखा है। समय पर चुकाने से आपकी सीमा बनी रहती है।`,
     },
     data: {
       question: 'मेरा खाता कौन देखेगा?',
@@ -74,7 +74,7 @@ const SCRIPTS: Record<AgentLanguage, Script> = {
     },
     late: {
       question: 'ತಡವಾಗಿ ಪಾವತಿಸಿದರೆ ಏನಾಗುತ್ತದೆ?',
-      answer: (t) => `ಕೊನೆಯ ದಿನಾಂಕದ ನಂತರ ಪಾವತಿಸಿದರೆ ${formatRupees(t.lateFeePaise)} ತಡ ಶುಲ್ಕ ಇರುತ್ತದೆ. ಸಮಯಕ್ಕೆ ಪಾವತಿಸಿದರೆ ನಿಮ್ಮ ಮಿತಿ ಉಳಿಯುತ್ತದೆ.`,
+      answer: (t) => `ಕೊನೆಯ ದಿನಾಂಕದ ನಂತರ ಪಾವತಿಸಿದರೆ KFS ನಲ್ಲಿ ${formatRupees(t.lateFeePaise)} ತಡ ಶುಲ್ಕ ಇದೆ. ಸಮಯಕ್ಕೆ ಪಾವತಿಸಿದರೆ ನಿಮ್ಮ ಮಿತಿ ಉಳಿಯುತ್ತದೆ.`,
     },
     data: {
       question: 'ನನ್ನ ಖಾತೆಯನ್ನು ಯಾರು ನೋಡುತ್ತಾರೆ?',

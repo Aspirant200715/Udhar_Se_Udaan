@@ -24,7 +24,7 @@ Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, messag
 | GET `/v1/ledger/khata/:merchantCustomerId` | merchant (own) / customer (own) | entries + allocations | Karthikeya |
 | POST `/v1/ledger/entries/:id/ack` | customer (own) | `ACKNOWLEDGED` or `DISPUTED` | Karthikeya |
 | GET `/v1/intelligence/shortlist` | merchant | `CreditAssessment[]` with reasons | Karthikeya |
-| GET `/v1/intelligence/my-invitation` | customer | own shortlist reasons per shop for the credit invitation; never says approved | Aspirant |
+| GET `/v1/intelligence/my-invitation` | customer | own shortlist band and reasons per shop, computed on read (no writes); never says approved | Aspirant |
 | GET `/v1/ledger/my-khatas` | customer | all khatas of this customer | Karthikeya |
 | GET `/v1/consent` | customer | consent history | Aspirant |
 | POST `/v1/consent` 🔑 | customer | grant `LENDER_DATA_SHARE` after OTP | Aspirant |
@@ -34,6 +34,7 @@ Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, messag
 | POST `/v1/credit/offers/:id/accept` 🔑 | customer | `OFFER_EXPIRED` if late; creates `PostpaidAccount` atomically | Aspirant |
 | GET `/v1/credit/account` | customer | limit, available, outstanding, due date | Aspirant |
 | POST `/v1/payments` 🔑 | customer | `{ merchantQr, amountPaise, clientTxnId }` → `PaymentAttempt` (`AUTHORIZED`, or `FAILED` with `failureReason`) | Aspirant |
+| GET `/v1/payments/payee` | customer | `?qr=` → verified shop name for a scanned QR, shown before the customer confirms | Aspirant |
 | GET `/v1/payments/:id` | customer (own) / merchant (own) | used to reconcile after a timeout | Aspirant |
 | POST `/v1/payments/:id/settle` | internal | simulated settlement; duplicate call is a no-op | Aspirant |
 | POST `/v1/payments/:id/reverse` | internal | void an `AUTHORIZED` payment and release the credit; repeat call is a no-op | Aspirant |

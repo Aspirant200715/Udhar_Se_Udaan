@@ -70,6 +70,13 @@ const routes: FastifyPluginAsync = async (app) => {
     return toPayment(payment);
   });
 
+  // The customer confirms the verified shop name before paying; authorization checks the QR again.
+  route(app, contract('GET', '/v1/payments/payee'), async ({ query }) => {
+    const merchant = await prisma.merchant.findUnique({ where: { qrCode: query!.qr }, select: { id: true, shopName: true } });
+    if (!merchant) throw new AppError('NOT_FOUND', 'This QR code does not belong to a shop on Udaan');
+    return { merchantId: merchant.id, shopName: merchant.shopName };
+  });
+
   route(app, contract('GET', '/v1/payments/:id'), async ({ req, params }) => {
     const auth = authOf(req);
     const payment = await prisma.paymentAttempt.findUnique({

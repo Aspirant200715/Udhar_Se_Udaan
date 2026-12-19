@@ -2460,60 +2460,35 @@ paths:
                           description: UUID
                         shopName:
                           type: string
-                        assessment:
-                          type: object
-                          properties:
-                            id:
-                              type: string
-                              format: uuid
-                              description: UUID
-                            merchantCustomerId:
-                              type: string
-                              format: uuid
-                              description: UUID
-                            band:
-                              type: string
-                              enum:
-                                - STRONG
-                                - GOOD
-                                - INSUFFICIENT_EVIDENCE
-                                - NOT_SHORTLISTED
-                            score:
-                              type: integer
-                              minimum: 0
-                              maximum: 100
-                              description: Explainable rules only; no protected attributes
-                            reasons:
-                              type: array
-                              items:
-                                type: object
-                                properties:
-                                  code:
-                                    type: string
-                                  text:
-                                    type: string
-                                required:
-                                  - code
-                                  - text
-                            modelVersion:
-                              type: string
-                            createdAt:
-                              type: string
-                              format: date-time
-                              description: ISO 8601 timestamp
-                          required:
-                            - id
-                            - merchantCustomerId
-                            - band
-                            - score
-                            - reasons
-                            - modelVersion
-                            - createdAt
-                          description: Shortlist reasons for this shop; never an approval
+                        band:
+                          type: string
+                          enum:
+                            - STRONG
+                            - GOOD
+                            - INSUFFICIENT_EVIDENCE
+                            - NOT_SHORTLISTED
+                        reasons:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              code:
+                                type: string
+                              text:
+                                type: string
+                            required:
+                              - code
+                              - text
+                          description: Why, in plain words; never an approval
+                        modelVersion:
+                          type: string
                       required:
                         - merchantCustomerId
                         - shopName
-                        - assessment
+                        - band
+                        - reasons
+                        - modelVersion
+                      description: Computed on read; nothing is stored
                   requestId:
                     type: string
                 required:
@@ -3403,6 +3378,85 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "422":
           description: IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/payments/payee:
+    get:
+      operationId: getPaymentsPayee
+      summary: Resolve a shop QR to the verified shop name before paying
+      description: "Customer JWT; only the caller's own data. Owner: @Aspirant200715, issue #14."
+      tags:
+        - payments
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+            description: Payload scanned from the shop QR
+          required: true
+          description: Payload scanned from the shop QR
+          name: qr
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      merchantId:
+                        type: string
+                        format: uuid
+                        description: UUID
+                      shopName:
+                        type: string
+                    required:
+                      - merchantId
+                      - shopName
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
           content:
             application/json:
               schema:

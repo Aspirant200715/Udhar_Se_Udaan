@@ -78,7 +78,7 @@ function KhataDetailView({ khata, onBack }: { khata: MyKhataData; onBack: () => 
       <Pressable onPress={onBack} accessibilityRole="button"><Text style={ui.link}>‹ All shops</Text></Pressable>
       <Card title={khata.shopName}>
         <Text style={ui.big}>{formatRupees(detail?.khata.outstandingPaise ?? khata.outstandingPaise)}</Text>
-        <Text style={ui.caption}>Check each entry. If one is wrong, dispute it and the shop will see your reason.</Text>
+        <Text style={ui.caption}>Check each entry. If one is wrong, dispute it: the shop sees it marked as disputed, and your reason is kept on record.</Text>
       </Card>
       {error ? <Notice text={error} /> : null}
       {!detail && !error ? <ActivityIndicator color={colors.blue} /> : null}

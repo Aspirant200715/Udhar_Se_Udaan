@@ -184,11 +184,16 @@ describe.skipIf(!hasDatabase)('repayment intelligence API', () => {
     const token = signToken({ userId: sunita.userId ?? randomUUID(), role: 'CUSTOMER', merchantId: null, customerId: sunita.id }, getConfig().JWT_SECRET, 3600).token;
     const res = await app.inject({ method: 'GET', url: '/v1/intelligence/my-invitation', headers: { authorization: `Bearer ${token}` } });
     expect(res.statusCode).toBe(200);
-    const items = res.json().data as Array<{ shopName: string; merchantCustomerId: string; assessment: { band: string; reasons: Array<{ text: string }> } }>;
+    const items = res.json().data as Array<{ shopName: string; merchantCustomerId: string; band: string; reasons: Array<{ text: string }> }>;
     const khataIds = (await prisma.merchantCustomer.findMany({ where: { customerId: sunita.id }, select: { id: true } })).map((k) => k.id);
     expect(items.map((i) => i.merchantCustomerId).sort()).toEqual(khataIds.sort());
     const seededShop = items.find((i) => i.shopName === 'Shree Ganesh Kirana')!;
-    expect(seededShop.assessment.band).toBe('STRONG');
+    expect(seededShop.band).toBe('STRONG');
+    expect(seededShop.reasons.length).toBeGreaterThanOrEqual(2);
+    // Read-only: opening the invitation writes no assessment rows.
+    const before = await prisma.creditAssessment.count({ where: { merchantCustomerId: { in: khataIds } } });
+    await app.inject({ method: 'GET', url: '/v1/intelligence/my-invitation', headers: { authorization: `Bearer ${token}` } });
+    expect(await prisma.creditAssessment.count({ where: { merchantCustomerId: { in: khataIds } } })).toBe(before);
     expect(JSON.stringify(items).toLowerCase()).not.toContain('approved');
     const merchant = await app.inject({ method: 'GET', url: '/v1/intelligence/my-invitation', headers: { authorization: `Bearer ${merchantToken}` } });
     expect(merchant.statusCode).toBe(403);

@@ -7,7 +7,7 @@ import { byTestId, treeText } from './testUtils';
 
 const base = (overrides: Partial<ConsentFormProps> = {}): ConsentFormProps => ({
   selected: [...REQUIRED_SCOPES], onToggle: vi.fn(), otpSentTo: null, otp: '', onOtpChange: vi.fn(),
-  onSendOtp: vi.fn(), onSubmit: vi.fn(), busy: false, error: null, ...overrides,
+  onSendOtp: vi.fn(), onSubmit: vi.fn(), onResendOtp: vi.fn(), locked: false, busy: false, error: null, ...overrides,
 });
 
 function render(props: ConsentFormProps) {
@@ -39,7 +39,9 @@ describe('ConsentForm', () => {
     const root2 = render(ready);
     act(() => byTestId(root2.container, 'give-consent')!.props.onPress());
     expect(ready.onSubmit).toHaveBeenCalledOnce();
-    expect(treeText(root2.container)).toContain('stop sharing any time in Settings');
+    expect(treeText(root2.container)).toContain('until you revoke it');
+    act(() => byTestId(root2.container, 'resend-otp')!.props.onPress());
+    expect(ready.onResendOtp).toHaveBeenCalledOnce();
     act(() => root2.unmount());
   });
 
@@ -47,6 +49,18 @@ describe('ConsentForm', () => {
     const root = render(base({ otpSentTo: 'x', otp: '123456', busy: true, error: 'Wrong OTP' }));
     expect(byTestId(root.container, 'give-consent')!.props.accessibilityState.disabled).toBe(true);
     expect(treeText(root.container)).toContain('Wrong OTP');
+    act(() => root.unmount());
+  });
+
+  it('freezes scopes and OTP while an earlier submit is unconfirmed, but still lets it be resent', () => {
+    const props = base({ otpSentTo: 'x', otp: '123456', locked: true });
+    const root = render(props);
+    const scope = byTestId(root.container, `scope-${ConsentScope.KHATA_SUMMARY}`)!;
+    expect(scope.props.onPress).toBeUndefined();
+    expect(byTestId(root.container, 'consent-otp')!.props.editable).toBe(false);
+    expect(byTestId(root.container, 'resend-otp')).toBeUndefined();
+    act(() => byTestId(root.container, 'give-consent')!.props.onPress());
+    expect(props.onSubmit).toHaveBeenCalledOnce();
     act(() => root.unmount());
   });
 });

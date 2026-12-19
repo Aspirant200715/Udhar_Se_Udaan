@@ -30,8 +30,11 @@ export function PaymentStatusCard({ state, onCheckAgain, onDone }: { state: PayS
   if (state.phase === 'uncertain') {
     return (
       <Card title="Payment not confirmed yet">
-        <Notice tone="info" text="We couldn't confirm this payment. It may have gone through. Don't pay again: check its status first." />
-        <Button testID="check-again" label="Check payment status" onPress={onCheckAgain} />
+        <Notice tone="info" text="We couldn't confirm this payment. It may have gone through. Don't start a new payment." />
+        <Text style={ui.caption}>
+          Finishing sends this same payment request again. If it already went through, you are not charged again; if it never reached us, it completes now. It is saved on this phone until it is confirmed.
+        </Text>
+        <Button testID="check-again" label="Check and finish this payment" onPress={onCheckAgain} />
       </Card>
     );
   }
@@ -52,7 +55,7 @@ export function PaymentStatusCard({ state, onCheckAgain, onDone }: { state: PayS
         <Text style={ui.body}>{paid ? `to ${payment.merchantShopName} on Postpaid` : `to ${payment.merchantShopName}`}</Text>
       </View>
       {paid
-        ? <Notice tone="success" text="Payment successful. The shop has been told." />
+        ? <Notice tone="success" text="Payment authorized on Postpaid. It shows in the shop's payments." />
         : <Notice text={FAILURE_TEXT[payment.failureReason ?? ''] ?? 'This payment did not go through.'} />}
       <Text style={ui.caption}>Ref {payment.id.slice(0, 8)} · {payment.status}</Text>
       <Button label="Done" onPress={onDone} />

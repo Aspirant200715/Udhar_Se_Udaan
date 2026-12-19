@@ -22,7 +22,8 @@ function render(state: PayState) {
 describe('PaymentStatusCard', () => {
   it('after a timeout offers only a status check, never paying again', () => {
     const { root, onCheckAgain, text } = render({ phase: 'uncertain', message: 'Network error' });
-    expect(text).toContain("Don't pay again");
+    expect(text).toContain("Don't start a new payment");
+    expect(text).toContain('not charged again');
     expect(text.toLowerCase()).not.toContain('pay again?');
     act(() => byTestId(root.container, 'check-again')!.props.onPress());
     expect(onCheckAgain).toHaveBeenCalledOnce();
@@ -33,7 +34,7 @@ describe('PaymentStatusCard', () => {
     const { root, text } = render({ phase: 'done', payment: payment() });
     expect(text).toContain('₹120');
     expect(text).toContain('Shree Ganesh Kirana');
-    expect(text).toContain('Payment successful');
+    expect(text).toContain('Payment authorized');
     act(() => root.unmount());
   });
 

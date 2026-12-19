@@ -5,12 +5,12 @@ import {
   ConsentScope, type ConsentRecord, type CreditOffer, type LenderAssessment, type MyInvitationData, type PostpaidAccount, type User,
 } from '@udaan/shared';
 import { customerApi } from '../../api/customer';
-import { newClientTxnId } from '../../api/client';
+import { currentToken, newClientTxnId } from '../../api/client';
 import { colors } from '../../ui/theme';
 import { formatRupees } from '../merchant/format';
 import { AGENT_LANGUAGES, AGENT_TOPICS, agentAnswer, agentQuestion, kfsScript, type AgentLanguage, type AgentTopic } from './agentScript';
 import { ConsentForm, REQUIRED_SCOPES } from './ConsentForm';
-import { submitWithRetry } from './submit';
+import { bindSession, submitWithRetry } from './submit';
 import { Button, Card, Notice, Row, ui } from './ui';
 
 // Invitation → agent → consent (OTP) → simulated KYC → lender result → KFS → acceptance → active.
@@ -106,13 +106,13 @@ function Wrap({ children }: { children: ReactNode }) {
 }
 
 function Invitation({ items, onLearn, onContinue }: { items: MyInvitationData; onLearn: () => void; onContinue: () => void }) {
-  const best = items.find((i) => SHORTLISTED.has(i.assessment.band));
+  const best = items.find((i) => SHORTLISTED.has(i.band));
   if (!best) {
     return (
       <Wrap>
         <Card title="Postpaid is not open for you yet">
           <Text style={ui.body}>{items.length ? 'Here is what we see in your khata:' : 'No shop has added you to a khata yet.'}</Text>
-          {items.flatMap((i) => i.assessment.reasons.slice(0, 3).map((r) => <Text key={`${i.merchantCustomerId}-${r.code}`} style={ui.caption}>• {i.shopName}: {r.text}</Text>))}
+          {items.flatMap((i) => i.reasons.slice(0, 3).map((r) => <Text key={`${i.merchantCustomerId}-${r.code}`} style={ui.caption}>• {i.shopName}: {r.text}</Text>))}
           <Text style={ui.caption}>Keep repaying on time at your shops. We will invite you when your history is enough.</Text>
         </Card>
       </Wrap>
@@ -122,7 +122,7 @@ function Invitation({ items, onLearn, onContinue }: { items: MyInvitationData; o
     <Wrap>
       <Card title="You are invited to try Postpaid">
         <Text style={ui.body}>Your repayments at {best.shopName} are why you see this invitation:</Text>
-        {best.assessment.reasons.map((r) => <Text key={r.code} style={ui.body}>• {r.text}</Text>)}
+        {best.reasons.map((r) => <Text key={r.code} style={ui.body}>• {r.text}</Text>)}
         <Notice tone="info" text="This is an invitation, not a loan approval. A lender decides only after you agree to share your khata." />
         <Button label="Ask the agent · हिंदी / ಕನ್ನಡ" onPress={onLearn} />
         <Button label="Continue to consent" tone="secondary" onPress={onContinue} />
@@ -155,7 +155,7 @@ function Agent({ language, onLanguage, onContinue }: { language: AgentLanguage; 
   return (
     <Wrap>
       <Card title="Udaan sahayak · सहायक">
-        <Text style={ui.caption}>Scripted answers, read aloud. Choose a language and tap a question.</Text>
+        <Text style={ui.caption}>Scripted answers, read aloud. Choose a language and tap a question. Terms here are illustrative pilot terms; the Key Fact Statement shows your binding terms.</Text>
         <LanguagePills language={language} onLanguage={(l) => { Speech.stop(); onLanguage(l); }} />
         <View style={ui.pills}>
           {AGENT_TOPICS.map((t) => (
@@ -181,29 +181,54 @@ function ConsentStep({ user, onGranted }: { user: User; onGranted: (c: ConsentRe
   const [otpSentTo, setOtpSentTo] = useState<string | null>(null);
   const [otp, setOtp] = useState('');
   const [busy, setBusy] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const key = useRef(newClientTxnId());
+  const startedAt = useRef<number | null>(null);
 
   const sendOtp = async () => {
     setBusy(true);
     setError(null);
     const res = await customerApi.requestOtp(user.phone);
     setBusy(false);
-    if (res.ok) setOtpSentTo(maskPhone(user.phone));
-    else setError(res.error.message);
+    if (res.ok) {
+      setOtp('');
+      setOtpSentTo(maskPhone(user.phone));
+    } else {
+      setError(res.error.message);
+    }
   };
+
+  /** After an uncertain submit: did a consent with exactly these scopes get saved since we started? */
+  const reconcile = async (): Promise<ConsentRecord | undefined> => {
+    const res = await customerApi.consents();
+    if (!res.ok || startedAt.current === null) return undefined;
+    const since = startedAt.current - 60_000; // allow for clock skew between phone and server
+    return res.data.find((c) => c.status === 'GRANTED' && new Date(c.grantedAt).getTime() >= since &&
+      c.scope.length === selected.length && selected.every((s) => c.scope.includes(s)));
+  };
+
   const submit = async () => {
     setBusy(true);
     setError(null);
-    const outcome = await submitWithRetry(() => customerApi.grantConsent(selected, otp, key.current));
+    startedAt.current ??= Date.now();
+    const session = bindSession(currentToken);
+    const outcome = await submitWithRetry(() => customerApi.grantConsent(selected, otp, key.current, session.token), { isCurrent: session.isCurrent });
     setBusy(false);
     if (outcome.kind === 'ok') return onGranted(outcome.data);
-    if (outcome.kind === 'rejected') {
-      key.current = newClientTxnId(); // a corrected OTP is a new attempt
-      setError(outcome.message);
-    } else {
-      setError('Could not confirm. Tap again: your consent will not be saved twice.');
+    if (outcome.kind === 'uncertain') {
+      const saved = await reconcile();
+      if (saved) return onGranted(saved);
+      setLocked(true); // resend exactly this request; scopes and OTP can't change until we know
+      return setError('Could not confirm yet. Tap again: your consent will not be saved twice.');
     }
+    const saved = await reconcile();
+    if (saved) return onGranted(saved); // the first send had committed; a resend can be refused (e.g. OTP used)
+    // A definite rejection: a corrected OTP or new scopes are a new attempt.
+    key.current = newClientTxnId();
+    startedAt.current = null;
+    setLocked(false);
+    setError(outcome.message);
   };
   return (
     <Wrap>
@@ -214,7 +239,9 @@ function ConsentStep({ user, onGranted }: { user: User; onGranted: (c: ConsentRe
         otp={otp}
         onOtpChange={setOtp}
         onSendOtp={sendOtp}
+        onResendOtp={sendOtp}
         onSubmit={submit}
+        locked={locked}
         busy={busy}
         error={error}
       />
@@ -233,7 +260,8 @@ function KycStep({ user, consent, onResult, onConsentGone }: {
   const run = async () => {
     setBusy(true);
     setError(null);
-    const outcome = await submitWithRetry(() => customerApi.assess(consent.id, key.current));
+    const session = bindSession(currentToken);
+    const outcome = await submitWithRetry(() => customerApi.assess(consent.id, key.current, session.token), { isCurrent: session.isCurrent });
     setBusy(false);
     if (outcome.kind === 'ok') return onResult(outcome.data);
     if (outcome.kind === 'rejected' && (outcome.code === 'CONSENT_REQUIRED' || outcome.code === 'NOT_FOUND')) return onConsentGone();
@@ -295,7 +323,8 @@ function KfsStep({ offer, language, onLanguage, onActivated, onExpired, onReload
     setBusy(true);
     setError(null);
     Speech.stop();
-    const outcome = await submitWithRetry(() => customerApi.accept(offer.id, kfs.version, key.current));
+    const session = bindSession(currentToken);
+    const outcome = await submitWithRetry(() => customerApi.accept(offer.id, kfs.version, key.current, session.token), { isCurrent: session.isCurrent });
     setBusy(false);
     if (outcome.kind === 'ok') return onActivated(outcome.data.account);
     if (outcome.kind === 'uncertain') return setError('Could not confirm. Tap Accept again: you will not get two accounts.');

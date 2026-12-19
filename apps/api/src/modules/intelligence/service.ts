@@ -90,3 +90,19 @@ export async function getCustomerRepaymentFeatures(tx: Tx, customerId: string, n
   return khatas.map((khata) =>
     withBalanceGuard(computeRepaymentFeatures(khata.entries as AssessmentEntry[], now), khata.outstandingPaise));
 }
+
+/**
+ * The customer's own shortlist per shop, computed on read: no CreditAssessment rows are written.
+ * Used by the customer invitation (#14).
+ */
+export async function previewCustomerAssessments(customerId: string, now = new Date()) {
+  const khatas = await prisma.merchantCustomer.findMany({
+    where: { customerId },
+    orderBy: { id: 'asc' },
+    select: { id: true, merchant: { select: { shopName: true } }, entries: { include: assessmentInclude } },
+  });
+  return khatas.map((khata) => {
+    const scored = scoreEntries(khata.entries as AssessmentEntry[], now);
+    return { merchantCustomerId: khata.id, shopName: khata.merchant.shopName, band: scored.band, score: scored.score, reasons: scored.reasons };
+  });
+}

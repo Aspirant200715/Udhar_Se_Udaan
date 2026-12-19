@@ -315,6 +315,15 @@ describe.skipIf(!hasDatabase)('Postpaid payments, settlement and repayment API',
     expect((await settle(randomUUID())).json().error.code).toBe('NOT_FOUND');
   }, TIMEOUT);
 
+  it('resolves a scanned QR to the verified shop name before paying', async () => {
+    const buyer = await makeBuyer();
+    const res = await call('GET', `/v1/payments/payee?qr=${encodeURIComponent(shop.qr)}`, buyer);
+    expect(res.json().data).toEqual({ merchantId: shop.id, shopName: expect.stringMatching(/^Pay shop/) });
+    expect((await call('GET', `/v1/payments/payee?qr=${encodeURIComponent('upi://pay?pa=nobody@demo')}`, buyer)).json().error.code).toBe('NOT_FOUND');
+    expect((await call('GET', '/v1/payments/payee?qr=', buyer)).json().error.code).toBe('VALIDATION_FAILED');
+    expect((await call('GET', `/v1/payments/payee?qr=${encodeURIComponent(shop.qr)}`, shop)).statusCode).toBe(403);
+  }, TIMEOUT);
+
   it('shows the customer their own Postpaid purchases and repayments, newest first', async () => {
     const buyer = await makeBuyer(50_000);
     const first = (await pay(buyer, 1_000)).json().data;

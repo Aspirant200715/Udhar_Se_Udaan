@@ -28,7 +28,7 @@ export default function CustomerHome() {
       <View style={s.body}>
         {tab === 'Khata' ? <KhataTab /> : null}
         {tab === 'Credit' ? <CreditTab user={user} onOpenWallet={() => setTab('Wallet')} /> : null}
-        {tab === 'Wallet' ? <WalletTab onOpenCredit={() => setTab('Credit')} /> : null}
+        {tab === 'Wallet' ? <WalletTab ownerUserId={user.id} onOpenCredit={() => setTab('Credit')} /> : null}
         {tab === 'Settings' ? <SettingsTab /> : null}
       </View>
       <View style={s.tabBar}>
