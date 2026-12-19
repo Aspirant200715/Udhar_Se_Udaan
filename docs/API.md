@@ -6,7 +6,7 @@ Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, messag
 
 **Nullable fields** are sent as `null`, never omitted (e.g. `direction`, `transcript`, `confirmedAt`). **Lists** use cursor pagination: `?cursor=&limit=` (1–100, default 20) and return `{ items, nextCursor }`.
 
-`LedgerEntry.amountPaise` is always positive. `ADJUSTMENT` entries also carry `direction: 'INCREASE' | 'DECREASE'`; `UDHAAR` always increases the tab and `REPAYMENT` always decreases it, so those two types send `direction: null`. Reversals mark the original `REVERSED` and add a linked counter `ADJUSTMENT`; balance recomputation counts `CONFIRMED` + `REVERSED` rows and excludes `PENDING_CONFIRMATION` drafts.
+`LedgerEntry.amountPaise` is always positive. `ADJUSTMENT` entries also carry `direction: 'INCREASE' | 'DECREASE'`; `UDHAAR` always increases the tab and `REPAYMENT` always decreases it, so those two types send `direction: null`. Reversals mark the original `REVERSED` and add a linked counter `ADJUSTMENT`; balance recomputation counts `CONFIRMED` + `REVERSED` rows and excludes `PENDING_CONFIRMATION` drafts and `DISCARDED` entries.
 
 | Method & path | Who | Notes | Owner |
 |---|---|---|---|
@@ -18,6 +18,7 @@ Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, messag
 | POST `/v1/voice/extract` | merchant | audio → `VoiceExtraction` (no DB write) | Karthikeya |
 | POST `/v1/ledger/entries` 🔑 | merchant | draft entry (`PENDING_CONFIRMATION`), body has `clientTxnId` | Karthikeya |
 | POST `/v1/ledger/entries/:id/confirm` | merchant | → `CONFIRMED`, updates outstanding | Karthikeya |
+| POST `/v1/ledger/entries/:id/discard` | merchant | discards own pending draft; repeat is a no-op | Karthikeya |
 | POST `/v1/ledger/entries/:id/reverse` 🔑 | merchant | reversal entry, reason required | Karthikeya |
 | POST `/v1/ledger/repayments` 🔑 | merchant | full/partial, allocated oldest-first; atomic balance update; `OVERPAYMENT` above outstanding | Karthikeya |
 | GET `/v1/ledger/khata/:merchantCustomerId` | merchant (own) / customer (own) | entries + allocations | Karthikeya |

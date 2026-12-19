@@ -95,7 +95,15 @@ const routes: FastifyPluginAsync = async (app) => {
       orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
       ...(options.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
       take: options.limit + 1,
-      include: { customer: { select: { name: true, phone: true } }, entries: { orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } } },
+      include: {
+        customer: { select: { name: true, phone: true } },
+        entries: {
+          where: { status: { not: 'DISCARDED' } },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
+      },
     });
     const hasMore = rows.length > options.limit;
     const items = rows.slice(0, options.limit).map(toCustomerKhata);

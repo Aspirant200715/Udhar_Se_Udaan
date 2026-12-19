@@ -217,7 +217,7 @@ describe.skipIf(!hasDatabase)('demo seed', () => {
       const khataIds = await seededKhataIds(summary.merchantId);
       expect(khataIds).toHaveLength(12);
 
-      // Balance semantics: PENDING never counts; REVERSED originals stay in the sum and their
+      // Balance semantics: PENDING and DISCARDED never count; REVERSED originals stay in the sum and their
       // linked ADJUSTMENT counter cancels them; ADJUSTMENT sign comes from direction.
       const balances = await prisma.$queryRaw<
         Array<{ id: string; cachedPaise: number; recomputedPaise: number }>

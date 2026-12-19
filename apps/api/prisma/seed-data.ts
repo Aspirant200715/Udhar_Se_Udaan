@@ -642,7 +642,7 @@ export async function seedDemoData(client: PrismaClient, options: { now?: Date }
         }
 
         // Cache is derived from rows in the DB, never from the generator's assumptions.
-        // Only PENDING_CONFIRMATION never counts: a REVERSED original stays in the sum and its
+        // PENDING_CONFIRMATION and DISCARDED never count: a REVERSED original stays in the sum and its
         // linked ADJUSTMENT counter cancels it. ADJUSTMENT.direction gives the sign.
         const posted = await tx.ledgerEntry.findMany({
           where: { merchantCustomerId: khata.id, status: { in: ['CONFIRMED', 'REVERSED'] } },

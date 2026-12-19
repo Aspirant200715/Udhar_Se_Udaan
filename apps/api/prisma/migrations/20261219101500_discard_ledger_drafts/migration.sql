@@ -1,0 +1,1 @@
+ALTER TYPE "LedgerEntryStatus" ADD VALUE 'DISCARDED';
