@@ -1,6 +1,6 @@
 import { Writable } from 'node:stream';
 import { expect, it, vi } from 'vitest';
-import { buildApp } from '../app';
+import { buildApp, errorLogFields } from '../app';
 
 it('redacts structured auth fields and correlates logs and responses without logging the raw URL', async () => {
   vi.stubEnv('LOG_LEVEL', 'info');
@@ -56,4 +56,15 @@ it('redacts structured auth fields and correlates logs and responses without log
     await app.close();
     vi.unstubAllEnvs();
   }
+});
+
+it('includes stack diagnostics only outside production', () => {
+  const error = new Error('diagnostic-only');
+  Object.assign(error, { code: 'TEST_ERROR' });
+  expect(errorLogFields(error, false)).toMatchObject({
+    errorType: 'Error',
+    errorCode: 'TEST_ERROR',
+    stack: expect.stringContaining('diagnostic-only'),
+  });
+  expect(errorLogFields(error, true)).toEqual({ errorType: 'Error', errorCode: 'TEST_ERROR' });
 });
