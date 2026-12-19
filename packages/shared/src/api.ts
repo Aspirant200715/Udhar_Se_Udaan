@@ -1,4 +1,6 @@
-// Response envelope and error contract shared by api and mobile. See docs/API.md.
+import { z } from 'zod';
+
+// Response envelope and error contract shared by api and mobile. See docs/openapi.yaml.
 export type ApiSuccess<T> = { ok: true; data: T; requestId: string };
 export type ApiFailure = { ok: false; error: ApiError; requestId: string };
 export type ApiResponse<T> = ApiSuccess<T> | ApiFailure;
@@ -24,6 +26,31 @@ export const ErrorCode = {
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
-/** Header every money-moving POST must carry. Generated on the client, reused on retry. */
+/** HTTP status for each error code. The API's error handler and the OpenAPI spec both read this. */
+export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
+  VALIDATION_FAILED: 400, UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404,
+  CONFLICT: 409, VERSION_MISMATCH: 409, REQUEST_IN_PROGRESS: 409,
+  IDEMPOTENCY_KEY_REUSED: 422, INSUFFICIENT_CREDIT: 422, OVERPAYMENT: 422,
+  CONSENT_REQUIRED: 422, OFFER_EXPIRED: 422, INVALID_STATE_TRANSITION: 422,
+  RATE_LIMITED: 429, INTERNAL: 500,
+};
+
+/**
+ * Required on every POST that creates a financial record (see `idempotent` in routes.ts).
+ * Generated on the client, reused on retry. State-transition POSTs (confirm, ack, revoke, settle)
+ * don't take it: they are idempotent through a status check or unique constraint instead.
+ */
+/** Max request body the API accepts (Fastify bodyLimit). */
+export const API_BODY_LIMIT_BYTES = 1_000_000;
+
 export const IDEMPOTENCY_HEADER = 'Idempotency-Key';
 export const REQUEST_ID_HEADER = 'X-Request-Id';
+
+export const ApiErrorSchema = z.object({
+  code: z.nativeEnum(ErrorCode),
+  message: z.string(),
+  details: z.unknown().optional(),
+});
+export const ApiFailureSchema = z.object({ ok: z.literal(false), error: ApiErrorSchema, requestId: z.string() });
+export const apiSuccess = <T extends z.ZodTypeAny>(data: T) =>
+  z.object({ ok: z.literal(true), data, requestId: z.string() });

@@ -1,14 +1,14 @@
 import Fastify from 'fastify';
 import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
-import { REQUEST_ID_HEADER } from '@udaan/shared';
+import { API_BODY_LIMIT_BYTES, REQUEST_ID_HEADER } from '@udaan/shared';
 import { AppError } from './lib/errors';
 import { prisma } from './lib/db';
 import { modules } from './modules';
 
 export function buildApp() {
   const app = Fastify({
-    bodyLimit: 1_000_000,
+    bodyLimit: API_BODY_LIMIT_BYTES,
     genReqId: (req) => (req.headers[REQUEST_ID_HEADER.toLowerCase()] as string) || randomUUID(),
     logger: {
       level: process.env.LOG_LEVEL ?? 'info',

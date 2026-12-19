@@ -1,7 +1,7 @@
 // All money is integer paise. Never use floats for amounts.
 export type Paise = number;
 
-const MAX_PAISE = 1_000_000_000; // ₹1 crore: far above any prototype amount, well inside Int32.
+export const MAX_PAISE = 1_000_000_000; // ₹1 crore: far above any prototype amount, well inside Int32.
 
 /** Parses "340", "340.5", "₹1,200.75" into paise without floating-point maths. */
 export function toPaise(input: string): Paise {

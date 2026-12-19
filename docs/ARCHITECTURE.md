@@ -9,7 +9,7 @@ Prototype for the Paytm Build for India AI Hackathon. All lending, KYC, UPI and 
 | App | Expo + React Native + TypeScript, one app with merchant and customer modes | Fast to demo on any Android phone; swap to bare RN later if native modules need it |
 | API | Node 20 + Fastify + TypeScript, **modular monolith** | One deployable, clear module folders; no microservices needed at this scale |
 | DB | PostgreSQL 16 + Prisma | Real transactions, row locks and unique constraints, which the money logic depends on |
-| Contracts | `packages/shared` (types, enums, money helpers) + `docs/API.md` | Both apps import the same types so nobody invents an interface |
+| Contracts | `packages/shared` (zod schemas, route table, enums, money helpers) → generated `docs/openapi.yaml` | Both apps import the same types so nobody invents an interface |
 | Voice | Provider interface: `mock` (default), Sarvam or Bhashini STT, LLM for extraction | Demo works offline with the mock; real provider is an env switch |
 | Auth | Phone + **simulated** OTP, JWT | Real OTP/KYC is out of scope |
 
@@ -106,7 +106,7 @@ Payment transitions are enforced by `canTransition()` in `packages/shared/src/pa
 
 Rules: any failure rolls back the whole transaction; nothing returns success before commit. Isolation is Postgres default `READ COMMITTED` plus the row locks / conditional updates above. Lock order is always `MerchantCustomer` (or `PostpaidAccount`) first, then child rows, which prevents deadlocks; on Postgres error `40P01` retry the transaction up to 3 times.
 
-**Idempotency** (`apps/api/src/lib/idempotency.ts`): every money-moving POST needs an `Idempotency-Key` header. Scope is `userId:route`. Request body is hashed: same key + different body → `IDEMPOTENCY_KEY_REUSED`; same key while running → `REQUEST_IN_PROGRESS`; same key after success → stored response replayed. Keys expire after 24 h. The DB unique constraints above are the second line of defence.
+**Idempotency** (`apps/api/src/lib/idempotency.ts`): every POST that **creates** a financial record (ledger entry, reversal, repayment, consent, assessment, offer acceptance, payment, Postpaid repayment) needs an `Idempotency-Key` header; the routes are marked `idempotent: true` in `packages/shared/src/routes.ts`. POSTs that only **move an existing record to a new state** (confirm, ack, revoke, settle) take no key: a repeat finds the record already in the target state and returns it unchanged, enforced by `UPDATE ... WHERE status = ...` and unique constraints (one settlement per payment). Scope is `userId:route`. Request body is hashed: same key + different body → `IDEMPOTENCY_KEY_REUSED`; same key while running → `REQUEST_IN_PROGRESS`; same key after success → stored response replayed. Keys expire after 24 h. The DB unique constraints above are the second line of defence.
 
 **Overpayment policy:** a udhaar repayment larger than the outstanding balance is rejected with `OVERPAYMENT` (the merchant can record the extra as a separate advance later). Balances can never go negative: enforced by the check in the transaction and a DB `CHECK` constraint.
 
