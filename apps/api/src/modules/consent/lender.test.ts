@@ -13,6 +13,7 @@ const features = (overrides: Partial<RepaymentFeatures> = {}): RepaymentFeatures
   historyDays: 45,
   eligibleUdhaarCount: 7,
   oldestOpenTabDays: null,
+  oldestAcknowledgedOpenTabAgeDays: null,
   ...overrides,
 });
 
@@ -30,8 +31,10 @@ describe('simulated lender rules', () => {
   });
 
   it('declines a long-unpaid tab at any shop and a low on-time share', () => {
-    expect(simulateLender([features(), features({ oldestOpenTabDays: 61 })]).decision).toBe('DECLINED');
-    expect(simulateLender([features({ oldestOpenTabDays: 60 })]).decision).toBe('APPROVED');
+    expect(simulateLender([features(), features({ oldestAcknowledgedOpenTabAgeDays: 61 })]).decision).toBe('DECLINED');
+    expect(simulateLender([features({ oldestAcknowledgedOpenTabAgeDays: 60 })]).decision).toBe('APPROVED');
+    // The merchant-view aging field alone (disputed or unacknowledged tab) never declines.
+    expect(simulateLender([features({ oldestOpenTabDays: 90 })]).decision).toBe('APPROVED');
     expect(simulateLender([features({ repaidTabs: 10, onTimeTabs: 5 })]).decision).toBe('DECLINED');
     expect(simulateLender([features({ repaidTabs: 10, onTimeTabs: 6 })]).decision).toBe('APPROVED');
   });

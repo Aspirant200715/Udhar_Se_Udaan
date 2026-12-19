@@ -22,9 +22,9 @@ describe.skipIf(!hasDatabase)('consent and simulated lender API', () => {
   let otpStore: OtpStore;
   let merchantToken: string;
   const customers: Record<string, Customer> = {};
-  let secondShopKhataId: string | undefined;
-  let secondMerchantId: string | undefined;
-  let secondMerchantUserId: string | undefined;
+  const extraKhataIds: string[] = [];
+  const extraMerchantIds: string[] = [];
+  const extraUserIds: string[] = [];
 
   const tokenFor = (userId: string, role: 'MERCHANT' | 'CUSTOMER', merchantId: string | null, customerId: string | null) =>
     signToken({ userId, role, merchantId, customerId }, getConfig().JWT_SECRET, 3600).token;
@@ -71,12 +71,10 @@ describe.skipIf(!hasDatabase)('consent and simulated lender API', () => {
     await prisma.auditLog.deleteMany({ where: { entityType: 'ConsentRecord', entityId: { in: consents.map((c) => c.id) } } });
     await prisma.lenderAssessment.deleteMany({ where: { customerId: { in: ids } } });
     await prisma.consentRecord.deleteMany({ where: { customerId: { in: ids } } });
-    if (secondShopKhataId) {
-      await prisma.creditAssessment.deleteMany({ where: { merchantCustomerId: secondShopKhataId } });
-      await prisma.merchantCustomer.deleteMany({ where: { id: secondShopKhataId } });
-    }
-    if (secondMerchantId) await prisma.merchant.deleteMany({ where: { id: secondMerchantId } });
-    if (secondMerchantUserId) await prisma.user.deleteMany({ where: { id: secondMerchantUserId } });
+    await prisma.merchantCustomer.deleteMany({ where: { id: { in: extraKhataIds } } });
+    if (customers.twoShop) await prisma.customer.deleteMany({ where: { id: customers.twoShop.id } });
+    await prisma.merchant.deleteMany({ where: { id: { in: extraMerchantIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: extraUserIds } } });
   });
 
   it('grants consent only with a valid, unused OTP and never answers UNAUTHENTICATED for a bad OTP', async () => {
@@ -149,8 +147,8 @@ describe.skipIf(!hasDatabase)('consent and simulated lender API', () => {
 
     const reads = await prisma.auditLog.findMany({ where: { action: 'LENDER_DATA_READ', entityId: consentId } });
     expect(reads).toHaveLength(1);
-    const khataCount = await prisma.merchantCustomer.count({ where: { customerId: sunita.id } });
-    expect(reads[0]!.metadata).toMatchObject({ lenderAssessmentId: data.id, scopesRead: ALL_SCOPES, khataCount });
+    // Exact khata counts are checked with a dedicated customer below; other files add Sunita khatas in parallel.
+    expect(reads[0]!.metadata).toMatchObject({ lenderAssessmentId: data.id, scopesRead: ALL_SCOPES, khataCount: expect.any(Number) });
   }, TIMEOUT);
 
   it('refers a thin file with limit 0 and ignores client-supplied decision or limit', async () => {
@@ -190,6 +188,7 @@ describe.skipIf(!hasDatabase)('consent and simulated lender API', () => {
     const ramesh = customers.ramesh!;
     expect((await assess(ramesh, consentId)).json().error.code).toBe('NOT_FOUND');
     expect((await revoke(ramesh, consentId)).json().error.code).toBe('NOT_FOUND');
+    // No consent record at all is NOT_FOUND; CONSENT_REQUIRED means a record exists but is revoked or too narrow.
     expect((await assess(ramesh, randomUUID())).json().error.code).toBe('NOT_FOUND');
     expect((await call('GET', '/v1/consent', ramesh.token)).json().data.some((c: { id: string }) => c.id === consentId)).toBe(false);
 
@@ -202,25 +201,43 @@ describe.skipIf(!hasDatabase)('consent and simulated lender API', () => {
   }, TIMEOUT);
 
   it('reads every khata of a customer who shops at two merchants', async () => {
-    const sunita = customers.sunita!;
-    const suffix = randomUUID().replaceAll('-', '').slice(0, 9);
-    const user = await prisma.user.create({ data: { phone: `+918${suffix}`, role: 'MERCHANT', name: 'Consent test shop' } });
-    secondMerchantUserId = user.id;
-    const shop = await prisma.merchant.create({
-      data: { userId: user.id, shopName: 'Consent test shop', city: 'Test', qrCode: `upi://test/consent/${suffix}` },
+    // Two fresh shops and a dedicated customer: the seeded merchant's khata list and Sunita's khata
+    // count are asserted by other test files running in parallel.
+    const suffix = randomUUID().replaceAll('-', '').slice(0, 8);
+    const shopIds: string[] = [];
+    for (const n of [1, 2]) {
+      const user = await prisma.user.create({ data: { phone: `+918${n}${suffix}`, role: 'MERCHANT', name: `Consent test shop ${n}` } });
+      extraUserIds.push(user.id);
+      const shop = await prisma.merchant.create({
+        data: { userId: user.id, shopName: `Consent test shop ${n}`, city: 'Test', qrCode: `upi://test/consent/${n}${suffix}` },
+      });
+      shopIds.push(shop.id);
+    }
+    extraMerchantIds.push(...shopIds);
+    const phone = `+917${suffix}0`;
+    const customer = await prisma.customer.create({ data: { phone, name: 'Two-shop customer' } });
+    customers.twoShop = { id: customer.id, phone, token: tokenFor(randomUUID(), 'CUSTOMER', null, customer.id) };
+    const twoShop = customers.twoShop;
+    const both = await prisma.merchantCustomer.createManyAndReturn({
+      data: shopIds.map((merchantId) => ({ merchantId, customerId: customer.id, displayName: 'Two-shop customer' })),
     });
-    secondMerchantId = shop.id;
-    const khata = await prisma.merchantCustomer.create({ data: { merchantId: shop.id, customerId: sunita.id, displayName: 'Sunita' } });
-    secondShopKhataId = khata.id;
+    extraKhataIds.push(...both.map((k) => k.id));
 
-    // Other test files may add khatas for Sunita too, so compare with the live count (at least 2).
-    const khataCount = await prisma.merchantCustomer.count({ where: { customerId: sunita.id } });
-    expect(khataCount).toBeGreaterThanOrEqual(2);
-    const consentId = await grantedId(sunita);
-    const res = await assess(sunita, consentId);
+    const consentId = await grantedId(twoShop);
+    const res = await assess(twoShop, consentId);
     expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ decision: 'REFER', limitPaise: 0 });
     const read = await prisma.auditLog.findFirstOrThrow({ where: { action: 'LENDER_DATA_READ', entityId: consentId } });
-    expect(read.metadata).toMatchObject({ khataCount });
+    expect(read.metadata).toMatchObject({ khataCount: 2 });
+  }, TIMEOUT);
+
+  it('grants with an OTP requested through the real login endpoint (one shared OtpStore)', async () => {
+    const ramesh = customers.ramesh!;
+    const requested = await app.inject({ method: 'POST', url: '/v1/auth/otp/request', payload: { phone: ramesh.phone } });
+    expect(requested.statusCode).toBe(200);
+    const res = await call('POST', '/v1/consent', ramesh.token, { purpose: 'LENDER_DATA_SHARE', scope: ALL_SCOPES, otp: OTP });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.status).toBe('GRANTED');
   }, TIMEOUT);
 
   it('never lets an assessment slip past a concurrent revoke', async () => {

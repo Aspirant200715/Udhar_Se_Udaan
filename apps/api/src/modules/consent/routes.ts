@@ -8,8 +8,7 @@ import { AppError } from '../../lib/errors';
 import { contract, route } from '../../lib/route';
 import { withTxRetry } from '../../lib/tx';
 import type { AuthModuleOptions } from '../auth/routes';
-import { assessmentInclude } from '../intelligence/service';
-import { computeRepaymentFeatures, type AssessmentEntry } from '../intelligence/score';
+import { getCustomerRepaymentFeatures } from '../intelligence/service';
 import { simulateLender } from './lender';
 
 // Owner: @Aspirant200715 · Issue #11
@@ -86,13 +85,8 @@ const routes: FastifyPluginAsync<AuthModuleOptions> = async (app, opts) => {
       throw new AppError('CONSENT_REQUIRED', `This consent does not cover ${missing.join(', ')}. Grant consent with those scopes.`);
     }
 
-    const khatas = await tx.merchantCustomer.findMany({
-      where: { customerId },
-      orderBy: { id: 'asc' },
-      select: { id: true, entries: { include: assessmentInclude } },
-    });
-    const now = new Date();
-    const result = simulateLender(khatas.map((k) => computeRepaymentFeatures(k.entries as AssessmentEntry[], now)));
+    const khatas = await getCustomerRepaymentFeatures(tx, customerId, new Date());
+    const result = simulateLender(khatas);
     const assessment = await tx.lenderAssessment.create({
       data: { customerId, consentId: consent.id, decision: result.decision, limitPaise: result.limitPaise, reasons: result.reasons },
     });
@@ -137,7 +131,7 @@ function toConsent(row: ConsentRow): ConsentRecord {
   return {
     id: row.id,
     customerId: row.customerId,
-    purpose: PURPOSE,
+    purpose: row.purpose as typeof PURPOSE,
     status: row.status,
     scope: row.scope as ConsentRecord['scope'],
     grantedAt: row.grantedAt.toISOString(),

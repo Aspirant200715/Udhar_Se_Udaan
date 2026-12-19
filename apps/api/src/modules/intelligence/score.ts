@@ -29,7 +29,10 @@ export type RepaymentFeatures = {
   disputeCount: number;
   historyDays: number;
   eligibleUdhaarCount: number;
+  /** Merchant aging view: age of the oldest unpaid confirmed tab, only once it is past 30 days (else null). */
   oldestOpenTabDays: number | null;
+  /** Lender view: true age of the oldest unpaid acknowledged tab. Disputed and unacknowledged tabs are left out. */
+  oldestAcknowledgedOpenTabAgeDays: number | null;
 };
 
 export type ScoredAssessment = {
@@ -64,12 +67,11 @@ export function computeRepaymentFeatures(entries: AssessmentEntry[], now: Date):
       );
     }
   }
-  const oldestOpenTab = outstandingDebts
-    .filter((debt) => {
-      const remainingPaise = debt.amountPaise - (outstandingAllocations.get(debt.id) ?? 0);
-      return remainingPaise > 0 && debt.createdAt.getTime() < now.getTime() - 30 * DAY_MS;
-    })
-    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())[0];
+  const openDebts = outstandingDebts
+    .filter((debt) => debt.amountPaise - (outstandingAllocations.get(debt.id) ?? 0) > 0)
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const oldestOpenTab = openDebts.find((debt) => debt.createdAt.getTime() < now.getTime() - 30 * DAY_MS);
+  const oldestAcknowledgedOpenTab = openDebts.find((debt) => debt.customerAck === 'ACKNOWLEDGED');
   const allocationRows: Array<{ debtId: string; repaymentId: string; amountPaise: number; repaidAt: Date }> = [];
 
   for (const repayment of repayments) {
@@ -134,10 +136,21 @@ export function computeRepaymentFeatures(entries: AssessmentEntry[], now: Date):
     disputeCount: disputes,
     historyDays: oldest === undefined ? 0 : Math.max(0, Math.floor((now.getTime() - oldest) / DAY_MS)),
     eligibleUdhaarCount: udhaars.length,
-    oldestOpenTabDays: oldestOpenTab
-      ? Math.max(0, Math.floor((now.getTime() - oldestOpenTab.createdAt.getTime()) / DAY_MS))
-      : null,
+    oldestOpenTabDays: oldestOpenTab ? ageDays(oldestOpenTab.createdAt, now) : null,
+    oldestAcknowledgedOpenTabAgeDays: oldestAcknowledgedOpenTab ? ageDays(oldestAcknowledgedOpenTab.createdAt, now) : null,
   };
+}
+
+function ageDays(from: Date, now: Date): number {
+  return Math.max(0, Math.floor((now.getTime() - from.getTime()) / DAY_MS));
+}
+
+/**
+ * A tab written off with an ADJUSTMENT DECREASE has no repayment allocation, so it still looks open.
+ * When the khata's cached balance is zero nothing is owed, so no tab can be late.
+ */
+export function withBalanceGuard(features: RepaymentFeatures, outstandingPaise: number): RepaymentFeatures {
+  return outstandingPaise > 0 ? features : { ...features, oldestOpenTabDays: null, oldestAcknowledgedOpenTabAgeDays: null };
 }
 
 export function scoreRepaymentFeatures(features: RepaymentFeatures): ScoredAssessment {

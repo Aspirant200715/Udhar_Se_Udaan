@@ -1,5 +1,5 @@
 import { LenderDecision } from '@udaan/shared';
-import type { RepaymentFeatures } from '../intelligence/score';
+import type { RepaymentFeatures } from '../intelligence/service';
 
 // Simulated lender: deterministic rules over the khata features the customer consented to share.
 // No real lender is called. Limits stay inside the ₹250–₹1,000 pilot band.
@@ -31,7 +31,8 @@ export function simulateLender(khatas: RepaymentFeatures[]): LenderResult {
   const disputes = sum(khatas, (k) => k.disputeCount);
   const monthlySpendPaise = sum(khatas, (k) => k.monthlySpendPaise);
   const historyDays = Math.max(...khatas.map((k) => k.historyDays));
-  const oldestOpenTabDays = Math.max(-1, ...khatas.map((k) => k.oldestOpenTabDays ?? -1));
+  // Only acknowledged tabs: a disputed or unacknowledged tab is the shop's claim, not proof of delinquency.
+  const oldestOpenTabDays = Math.max(-1, ...khatas.map((k) => k.oldestAcknowledgedOpenTabAgeDays ?? -1));
   const onTimePct = repaidTabs ? Math.round((onTimeTabs / repaidTabs) * 100) : 0;
   const shops = `${khatas.length} shop${khatas.length === 1 ? '' : 's'}`;
 
