@@ -4,7 +4,8 @@ import { authOf } from '../../lib/auth';
 import { prisma } from '../../lib/db';
 import { AppError } from '../../lib/errors';
 import { contract, route } from '../../lib/route';
-import { getAssessmentSnapshot } from './service';
+import { MODEL_VERSION } from './score';
+import { getAssessmentSnapshot, previewCustomerAssessments } from './service';
 
 const bandOrder = [
   ShortlistBand.STRONG,
@@ -73,6 +74,16 @@ const routes: FastifyPluginAsync = async (app) => {
       },
       items: scoredItems.map(({ khata, assessment }) => ({ khata, assessment })),
     };
+  });
+
+  // Owner: @Aspirant200715 · Issue #14. The customer's own reasons for the credit invitation; read-only.
+  route(app, contract('GET', '/v1/intelligence/my-invitation'), async ({ req }) => {
+    const customerId = authOf(req).customerId;
+    if (!customerId) throw new AppError('FORBIDDEN', 'Customer profile not found');
+    const items = await previewCustomerAssessments(customerId);
+    return items
+      .sort((a, b) => bandOrder.indexOf(a.band) - bandOrder.indexOf(b.band) || b.score - a.score)
+      .map(({ merchantCustomerId, shopName, band, reasons }) => ({ merchantCustomerId, shopName, band, reasons, modelVersion: MODEL_VERSION }));
   });
 };
 

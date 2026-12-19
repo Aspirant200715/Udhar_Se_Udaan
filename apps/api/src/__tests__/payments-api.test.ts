@@ -315,6 +315,31 @@ describe.skipIf(!hasDatabase)('Postpaid payments, settlement and repayment API',
     expect((await settle(randomUUID())).json().error.code).toBe('NOT_FOUND');
   }, TIMEOUT);
 
+  it('resolves a scanned QR to the verified shop name before paying', async () => {
+    const buyer = await makeBuyer();
+    const res = await call('GET', `/v1/payments/payee?qr=${encodeURIComponent(shop.qr)}`, buyer);
+    expect(res.json().data).toEqual({ merchantId: shop.id, shopName: expect.stringMatching(/^Pay shop/) });
+    expect((await call('GET', `/v1/payments/payee?qr=${encodeURIComponent('upi://pay?pa=nobody@demo')}`, buyer)).json().error.code).toBe('NOT_FOUND');
+    expect((await call('GET', '/v1/payments/payee?qr=', buyer)).json().error.code).toBe('VALIDATION_FAILED');
+    expect((await call('GET', `/v1/payments/payee?qr=${encodeURIComponent(shop.qr)}`, shop)).statusCode).toBe(403);
+  }, TIMEOUT);
+
+  it('shows the customer their own Postpaid purchases and repayments, newest first', async () => {
+    const buyer = await makeBuyer(50_000);
+    const first = (await pay(buyer, 1_000)).json().data;
+    const second = (await pay(buyer, 2_000)).json().data;
+    const repaid = (await repay(buyer, 500)).json().data.repayment;
+    const history = (await call('GET', '/v1/credit/account/history', buyer)).json().data;
+    expect(history.payments.map((p: { id: string }) => p.id)).toEqual([second.id, first.id]);
+    expect(history.repayments).toEqual([repaid]);
+    expect((await call('GET', '/v1/credit/account/history', await makeBuyer())).json().data).toEqual({ payments: [], repayments: [] });
+    expect((await call('GET', '/v1/credit/account/history', shop)).statusCode).toBe(403);
+    const noAccount = await prisma.customer.create({ data: { phone: `+917${suffix()}`, name: 'No account' } });
+    customerIds.push(noAccount.id);
+    const stranger = { token: tokenFor(randomUUID(), 'CUSTOMER', null, noAccount.id) };
+    expect((await call('GET', '/v1/credit/account/history', stranger)).json().error.code).toBe('NOT_FOUND');
+  }, TIMEOUT);
+
   it('lists a shop\'s received payments newest first, with settlement, across pages', async () => {
     const pageShop = await makeShop();
     const buyer = await makeBuyer(50_000);

@@ -70,6 +70,13 @@ const routes: FastifyPluginAsync = async (app) => {
     return toPayment(payment);
   });
 
+  // The customer confirms the verified shop name before paying; authorization checks the QR again.
+  route(app, contract('GET', '/v1/payments/payee'), async ({ query }) => {
+    const merchant = await prisma.merchant.findUnique({ where: { qrCode: query!.qr }, select: { id: true, shopName: true } });
+    if (!merchant) throw new AppError('NOT_FOUND', 'This QR code does not belong to a shop on Udaan');
+    return { merchantId: merchant.id, shopName: merchant.shopName };
+  });
+
   route(app, contract('GET', '/v1/payments/:id'), async ({ req, params }) => {
     const auth = authOf(req);
     const payment = await prisma.paymentAttempt.findUnique({
@@ -164,6 +171,17 @@ const routes: FastifyPluginAsync = async (app) => {
       settlement: row.settlement ? toSettlement(row.settlement) : null,
     }));
     return { items, nextCursor: hasMore ? items.at(-1)!.payment.id : null };
+  });
+
+  route(app, contract('GET', '/v1/credit/account/history'), async ({ req }) => {
+    const account = await prisma.postpaidAccount.findUnique({ where: { customerId: customerIdOf(req) }, select: { id: true } });
+    if (!account) throw new AppError('NOT_FOUND', 'No Postpaid account yet');
+    const newest = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
+    const [payments, repayments] = await Promise.all([
+      prisma.paymentAttempt.findMany({ where: { accountId: account.id }, include: withMerchant, orderBy: newest, take: 50 }),
+      prisma.postpaidRepayment.findMany({ where: { accountId: account.id }, orderBy: newest, take: 50 }),
+    ]);
+    return { payments: payments.map(toPayment), repayments: repayments.map(toRepayment) };
   });
 
   route(app, contract('POST', '/v1/credit/account/repayments', true), async ({ req, body }, tx) => {

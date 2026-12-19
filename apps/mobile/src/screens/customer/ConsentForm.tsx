@@ -1,0 +1,80 @@
+import { Pressable, Text, TextInput, View } from 'react-native';
+import { ConsentScope } from '@udaan/shared';
+import { Button, Card, Notice, ui } from './ui';
+
+// What the customer agrees to share, in plain words. The lender reads the first two; UPI history is optional.
+export const SCOPES: Array<{ scope: ConsentScope; title: string; detail: string; required: boolean }> = [
+  { scope: ConsentScope.KHATA_SUMMARY, title: 'Khata summary', detail: 'Shops you buy from and how much you owe each one.', required: true },
+  { scope: ConsentScope.REPAYMENT_HISTORY, title: 'Repayment history', detail: 'When you took udhaar and when you paid it back.', required: true },
+  { scope: ConsentScope.UPI_HISTORY, title: 'UPI payments (optional)', detail: 'Postpaid payments you make. Not used by the lender yet.', required: false },
+];
+export const REQUIRED_SCOPES = SCOPES.filter((s) => s.required).map((s) => s.scope);
+
+export type ConsentFormProps = {
+  selected: ConsentScope[];
+  onToggle: (scope: ConsentScope) => void;
+  otpSentTo: string | null;
+  otp: string;
+  onOtpChange: (otp: string) => void;
+  onSendOtp: () => void;
+  onSubmit: () => void;
+  onResendOtp: () => void;
+  /** True while an earlier submit's outcome is unknown: the payload must not change before it is resent. */
+  locked: boolean;
+  busy: boolean;
+  error: string | null;
+};
+
+export function ConsentForm(props: ConsentFormProps) {
+  const missingRequired = REQUIRED_SCOPES.some((s) => !props.selected.includes(s));
+  const otpReady = /^\d{6}$/.test(props.otp);
+  const canSubmit = !props.busy && !missingRequired && !!props.otpSentTo && otpReady;
+  return (
+    <Card title="Share your khata with the lender">
+      <Text style={ui.body}>The lender can read only what you tick below, for credit checks, until you revoke it. You can stop sharing any time in Settings; it takes effect immediately.</Text>
+      {SCOPES.map(({ scope, title, detail, required }) => {
+        const on = props.selected.includes(scope);
+        return (
+          <Pressable
+            key={scope}
+            testID={`scope-${scope}`}
+            onPress={props.locked ? undefined : () => props.onToggle(scope)}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on, disabled: props.locked }}
+            style={[ui.pill, { borderRadius: 12, paddingVertical: 10 }, on && ui.pillActive]}
+          >
+            <Text style={[ui.label, on && ui.pillTextActive]}>{on ? '☑' : '☐'} {title}{required ? ' · needed' : ''}</Text>
+            <Text style={[ui.caption, on && ui.pillTextActive]}>{detail}</Text>
+          </Pressable>
+        );
+      })}
+      {missingRequired ? <Notice tone="info" text="The lender needs your khata summary and repayment history to check your limit." /> : null}
+
+      {props.otpSentTo ? (
+        <View style={{ gap: 6 }}>
+          <Text style={ui.label}>OTP sent to {props.otpSentTo}</Text>
+          <TextInput
+            testID="consent-otp"
+            editable={!props.locked}
+            value={props.otp}
+            onChangeText={(value: string) => props.onOtpChange(value.replace(/\D/g, '').slice(0, 6))}
+            keyboardType="number-pad"
+            maxLength={6}
+            placeholder="6-digit OTP"
+            style={ui.input}
+            accessibilityLabel="OTP"
+          />
+          <Text style={ui.caption}>Demo: the OTP is simulated (123456). No SMS is sent.</Text>
+          {!props.locked ? <Pressable testID="resend-otp" onPress={props.busy ? undefined : props.onResendOtp} accessibilityRole="button"><Text style={ui.link}>Resend OTP</Text></Pressable> : null}
+        </View>
+      ) : (
+        <Button testID="send-otp" label="Send OTP to agree" onPress={props.onSendOtp} disabled={props.busy || missingRequired} />
+      )}
+      {props.locked ? <Notice tone="info" text="Checking whether your consent was saved. Your choices stay as sent until we know." /> : null}
+      {props.error ? <Notice text={props.error} /> : null}
+      {props.otpSentTo ? (
+        <Button testID="give-consent" label={props.busy ? 'Saving…' : 'I agree, share for this check'} onPress={props.onSubmit} disabled={!canSubmit} />
+      ) : null}
+    </Card>
+  );
+}

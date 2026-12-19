@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { ErrorCode } from './api';
+import { ShortlistBand } from './enums';
 import {
   ConsentRecordSchema, CreditAssessmentSchema, CreditOfferSchema, LedgerEntrySchema, LenderAssessmentSchema,
   MerchantCustomerSchema, MerchantSchema, MerchantSettlementSchema, PaymentAttemptSchema, PostpaidAccountSchema,
-  PostpaidRepaymentSchema, RepaymentAllocationSchema, UserSchema, VoiceExtractionSchema,
+  PostpaidRepaymentSchema, RepaymentAllocationSchema, ShortlistReasonSchema, UserSchema, VoiceExtractionSchema,
 } from './models';
 import { Id, IdParams, IsoDateTime, PageQuery, PaiseOrZero, page } from './primitives';
 import {
@@ -110,6 +111,29 @@ export const ConsistencyReport = z.object({
 export const AcceptOfferResult = z.object({ offer: CreditOfferSchema, account: PostpaidAccountSchema });
 export const PostpaidRepaymentResult = z.object({ repayment: PostpaidRepaymentSchema, account: PostpaidAccountSchema });
 export const PaymentWithSettlement = z.object({ payment: PaymentAttemptSchema, settlement: MerchantSettlementSchema.nullable() });
+export const MyInvitation = z.array(z.object({
+  merchantCustomerId: Id,
+  shopName: z.string(),
+  band: z.nativeEnum(ShortlistBand),
+  reasons: z.array(ShortlistReasonSchema).describe('Why, in plain words; never an approval'),
+  modelVersion: z.string(),
+}).describe('Computed on read; nothing is stored'));
+export const PayeeQuery = z.object({ qr: z.string().trim().min(1).max(500).describe('Payload scanned from the shop QR') });
+export const Payee = z.object({ merchantId: Id, shopName: z.string() });
+export const PostpaidHistory = z.object({
+  payments: z.array(PaymentAttemptSchema).describe('Newest first, at most 50'),
+  repayments: z.array(PostpaidRepaymentSchema).describe('Newest first, at most 50'),
+});
+
+// Response types for clients, inferred from the schemas above.
+export type MyKhataData = z.infer<typeof MyKhata>;
+export type KhataDetailData = z.infer<typeof KhataDetail>;
+export type MyInvitationData = z.infer<typeof MyInvitation>;
+export type PayeeData = z.infer<typeof Payee>;
+export type PostpaidHistoryData = z.infer<typeof PostpaidHistory>;
+export type AcceptOfferData = z.infer<typeof AcceptOfferResult>;
+export type PostpaidRepaymentData = z.infer<typeof PostpaidRepaymentResult>;
+export type PaymentWithSettlementData = z.infer<typeof PaymentWithSettlement>;
 
 const A: Owner = 'Aspirant200715';
 const K: Owner = 'Karthikeya63056';
@@ -140,6 +164,7 @@ export const ROUTES: RouteDef[] = [
 
   // intelligence (#10)
   { method: 'GET', path: '/v1/intelligence/shortlist', summary: 'AI shortlist with reasons (not a lender decision)', owner: K, issue: 10, caller: 'merchant', idempotent: false, response: ShortlistResponse },
+  { method: 'GET', path: '/v1/intelligence/my-invitation', summary: "Customer's own shortlist reasons per shop, for the credit invitation (not approval)", owner: A, issue: 14, caller: 'customer', idempotent: false, response: MyInvitation },
 
   // consent and lender (#11)
   { method: 'GET', path: '/v1/consent', summary: "Customer's consent history", owner: A, issue: 11, caller: 'customer', idempotent: false, response: z.array(ConsentRecordSchema) },
@@ -152,9 +177,11 @@ export const ROUTES: RouteDef[] = [
   { method: 'POST', path: '/v1/credit/offers/:id/accept', summary: 'Accept an offer and activate the Postpaid account', owner: A, issue: 12, caller: 'customer', idempotent: true, params: IdParams, body: AcceptOfferBody, response: AcceptOfferResult, errors: ['NOT_FOUND', 'OFFER_EXPIRED', 'INVALID_STATE_TRANSITION', 'CONFLICT'] },
   { method: 'GET', path: '/v1/credit/account', summary: 'Postpaid limit, available, outstanding, due date', owner: A, issue: 12, caller: 'customer', idempotent: false, response: PostpaidAccountSchema, errors: ['NOT_FOUND'] },
   { method: 'POST', path: '/v1/credit/account/repayments', summary: 'Repay the Postpaid balance', owner: A, issue: 13, caller: 'customer', idempotent: true, body: PostpaidRepaymentBody, response: PostpaidRepaymentResult, errors: ['NOT_FOUND', 'OVERPAYMENT'] },
+  { method: 'GET', path: '/v1/credit/account/history', summary: 'Postpaid purchases and repayments, newest first', owner: A, issue: 14, caller: 'customer', idempotent: false, response: PostpaidHistory, errors: ['NOT_FOUND'] },
 
   // payments (#13)
   { method: 'POST', path: '/v1/payments', summary: 'Pay a merchant QR from the Postpaid line (insufficient credit is a stored FAILED payment, not an error)', owner: A, issue: 13, caller: 'customer', idempotent: true, body: CreatePaymentBody, response: PaymentAttemptSchema, errors: ['NOT_FOUND'] },
+  { method: 'GET', path: '/v1/payments/payee', summary: 'Resolve a shop QR to the verified shop name before paying', owner: A, issue: 14, caller: 'customer', idempotent: false, query: PayeeQuery, response: Payee, errors: ['NOT_FOUND'] },
   { method: 'GET', path: '/v1/payments/:id', summary: 'Payment status, used to reconcile after a timeout', owner: A, issue: 13, caller: 'merchant_or_customer', access: 'Customer JWT for payments they made, or merchant JWT for payments they received.', idempotent: false, params: IdParams, response: PaymentWithSettlement, errors: ['NOT_FOUND'] },
   { method: 'POST', path: '/v1/payments/:id/settle', summary: 'Simulated merchant settlement (duplicate calls are no-ops)', owner: A, issue: 13, caller: 'internal', idempotent: false, params: IdParams, response: MerchantSettlementSchema, errors: ['NOT_FOUND', 'INVALID_STATE_TRANSITION'] },
   { method: 'POST', path: '/v1/payments/:id/reverse', summary: 'Void an authorized payment and release the credit (duplicate calls are no-ops)', owner: A, issue: 13, caller: 'internal', idempotent: false, params: IdParams, response: PaymentAttemptSchema, errors: ['NOT_FOUND', 'INVALID_STATE_TRANSITION'] },

@@ -2428,6 +2428,91 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
+  /v1/intelligence/my-invitation:
+    get:
+      operationId: getIntelligenceMyInvitation
+      summary: Customer's own shortlist reasons per shop, for the credit invitation (not approval)
+      description: "Customer JWT; only the caller's own data. Owner: @Aspirant200715, issue #14."
+      tags:
+        - intelligence
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        merchantCustomerId:
+                          type: string
+                          format: uuid
+                          description: UUID
+                        shopName:
+                          type: string
+                        band:
+                          type: string
+                          enum:
+                            - STRONG
+                            - GOOD
+                            - INSUFFICIENT_EVIDENCE
+                            - NOT_SHORTLISTED
+                        reasons:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              code:
+                                type: string
+                              text:
+                                type: string
+                            required:
+                              - code
+                              - text
+                          description: Why, in plain words; never an approval
+                        modelVersion:
+                          type: string
+                      required:
+                        - merchantCustomerId
+                        - shopName
+                        - band
+                        - reasons
+                        - modelVersion
+                      description: Computed on read; nothing is stored
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
   /v1/consent:
     get:
       operationId: getConsent
@@ -3116,6 +3201,73 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
+  /v1/credit/account/history:
+    get:
+      operationId: getCreditAccountHistory
+      summary: Postpaid purchases and repayments, newest first
+      description: "Customer JWT; only the caller's own data. Owner: @Aspirant200715, issue #14."
+      tags:
+        - credit
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      payments:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/PaymentAttempt"
+                        description: Newest first, at most 50
+                      repayments:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/PostpaidRepayment"
+                        description: Newest first, at most 50
+                    required:
+                      - payments
+                      - repayments
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
   /v1/payments:
     post:
       operationId: postPayments
@@ -3226,6 +3378,85 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "422":
           description: IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/payments/payee:
+    get:
+      operationId: getPaymentsPayee
+      summary: Resolve a shop QR to the verified shop name before paying
+      description: "Customer JWT; only the caller's own data. Owner: @Aspirant200715, issue #14."
+      tags:
+        - payments
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+            description: Payload scanned from the shop QR
+          required: true
+          description: Payload scanned from the shop QR
+          name: qr
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      merchantId:
+                        type: string
+                        format: uuid
+                        description: UUID
+                      shopName:
+                        type: string
+                    required:
+                      - merchantId
+                      - shopName
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
           content:
             application/json:
               schema:

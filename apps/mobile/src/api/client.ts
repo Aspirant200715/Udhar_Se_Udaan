@@ -3,6 +3,8 @@ import { IDEMPOTENCY_HEADER, REQUEST_ID_HEADER, type ApiResponse } from '@udaan/
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
 let token: string | null = null;
 export const setToken = (t: string | null) => { token = t; };
+/** The current session's token. Long-running writes capture it and stop if it changes (logout or another user). */
+export const currentToken = () => token;
 
 let unauthenticatedListener: (() => void) | null = null;
 /** Called when the server rejects the current session (expired or revoked), so the app can log out. */
@@ -22,23 +24,32 @@ const uuid = () =>
  */
 export async function api<T>(
   path: string,
-  init: { method?: string; body?: unknown; idempotencyKey?: string } = {},
+  init: { method?: string; body?: unknown; idempotencyKey?: string; timeoutMs?: number; token?: string | null } = {},
 ): Promise<ApiResponse<T>> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', [REQUEST_ID_HEADER]: uuid() };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  // A write bound to the session that started it never borrows a newer session's token.
+  const auth = init.token !== undefined ? init.token : token;
+  if (auth) headers.Authorization = `Bearer ${auth}`;
   if (init.idempotencyKey) headers[IDEMPOTENCY_HEADER] = init.idempotencyKey;
+  // A timed-out request may still have committed on the server: same handling as a network error.
+  const controller = new AbortController();
+  const timer = init.timeoutMs ? setTimeout(() => controller.abort(), init.timeoutMs) : undefined;
   try {
     const res = await fetch(`${BASE}${path}`, {
       method: init.method ?? (init.body ? 'POST' : 'GET'),
       headers,
       body: init.body ? JSON.stringify(init.body) : undefined,
+      signal: controller.signal,
     });
     const json = (await res.json()) as ApiResponse<T>;
-    if (!json.ok && json.error.code === 'UNAUTHENTICATED' && headers.Authorization) unauthenticatedListener?.();
+    // Only the current session's rejection signs the user out; a superseded session's is ignored.
+    if (!json.ok && json.error.code === 'UNAUTHENTICATED' && auth && auth === token) unauthenticatedListener?.();
     return json;
   } catch {
     // Network failure: the request may or may not have reached the server. Retry with the same key.
     return { ok: false, error: { code: 'INTERNAL', message: 'Network error, will retry' }, requestId: headers[REQUEST_ID_HEADER]! };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

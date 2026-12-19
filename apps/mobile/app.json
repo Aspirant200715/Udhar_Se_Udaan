@@ -17,7 +17,14 @@
           "enableBackgroundRecording": false
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Udhaar se Udaan to scan a shop's QR code to pay.",
+          "recordAudioAndroid": false
+        }
+      ]
     ]
   }
 }
