@@ -185,7 +185,8 @@ model LedgerEntry {
   @@index([merchantCustomerId, createdAt])
 }
 
-// Which udhaar a repayment paid off (oldest first). Sum per udhaar <= its amount.
+// Which eligible debt row a repayment paid off (oldest first). The legacy udhaarEntryId
+// may reference a UDHAAR or a non-reversal INCREASE adjustment; sum per row <= its amount.
 model RepaymentAllocation {
   id               String      @id @default(uuid())
   repaymentEntryId String

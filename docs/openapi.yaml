@@ -1728,7 +1728,7 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/RepaymentAllocation"
-                        description: Which udhaar entries this repayment paid, oldest first
+                        description: Eligible udhaar or increase-adjustment debt paid, oldest first; udhaarEntryId is the legacy target field name
                       outstandingPaise:
                         type: integer
                         minimum: 0
@@ -1769,7 +1769,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
         "409":
-          description: REQUEST_IN_PROGRESS
+          description: CONFLICT, REQUEST_IN_PROGRESS
           content:
             application/json:
               schema:

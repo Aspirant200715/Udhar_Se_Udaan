@@ -7,6 +7,7 @@ import { prisma, type Tx } from '../../lib/db';
 import { AppError } from '../../lib/errors';
 import { contract, route } from '../../lib/route';
 import { withTxRetry } from '../../lib/tx';
+import { planRepaymentAllocations } from './allocation';
 import { balanceDelta, reversalAdjustment } from './balance';
 
 type EntryWithKhata = LedgerEntryModel & {
@@ -259,6 +260,197 @@ const routes: FastifyPluginAsync = async (app) => {
       return toEntry(updated);
     }),
   );
+
+  route(app, contract('POST', '/v1/ledger/repayments', true), async ({ req, body }, tx) => {
+    const auth = authOf(req);
+    if (!auth.merchantId) throw new AppError('FORBIDDEN', 'Merchant profile not found');
+
+    await tx.$queryRaw`SELECT "id" FROM "MerchantCustomer" WHERE "id" = ${body.merchantCustomerId} FOR UPDATE`;
+    const khata = await tx.merchantCustomer.findFirst({
+      where: { id: body.merchantCustomerId, merchantId: auth.merchantId },
+      select: { id: true, outstandingPaise: true },
+    });
+    if (!khata) throw new AppError('NOT_FOUND', 'Khata not found');
+
+    const existing = await tx.ledgerEntry.findUnique({
+      where: {
+        merchantCustomerId_clientTxnId: {
+          merchantCustomerId: khata.id,
+          clientTxnId: body.clientTxnId,
+        },
+      },
+      include: { allocationsAsRepayment: { select: { udhaarEntryId: true, amountPaise: true } } },
+    });
+    if (existing) {
+      const matches = existing.type === 'REPAYMENT' && existing.amountPaise === body.amountPaise &&
+        existing.source === body.source && existing.transcript === (body.transcript ?? null);
+      if (!matches) throw new AppError('CONFLICT', 'clientTxnId was already used for a different ledger entry');
+      return {
+        entry: toEntry(existing),
+        allocations: existing.allocationsAsRepayment.map(({ udhaarEntryId, amountPaise }) => ({ udhaarEntryId, amountPaise })),
+        outstandingPaise: khata.outstandingPaise,
+      };
+    }
+
+    if (body.amountPaise > khata.outstandingPaise) {
+      throw new AppError('OVERPAYMENT', 'Repayment exceeds the current khata outstanding balance');
+    }
+
+    // Only active confirmed debt and allocations count. Increase adjustments are debt too, but
+    // linked reversal counters are excluded because reversing a repayment restores its allocation.
+    const udhaars = await tx.ledgerEntry.findMany({
+      where: {
+        merchantCustomerId: khata.id,
+        status: 'CONFIRMED',
+        OR: [
+          { type: 'UDHAAR' },
+          { type: 'ADJUSTMENT', direction: 'INCREASE', reversesEntryId: null },
+        ],
+      },
+      orderBy: [{ confirmedAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        amountPaise: true,
+        allocationsAsUdhaar: {
+          where: { repayment: { status: 'CONFIRMED' } },
+          select: { amountPaise: true },
+        },
+      },
+    });
+    const planned = planRepaymentAllocations(body.amountPaise, udhaars.map((udhaar) => ({
+      udhaarEntryId: udhaar.id,
+      amountPaise: udhaar.amountPaise,
+      allocatedPaise: udhaar.allocationsAsUdhaar.reduce((sum, allocation) => sum + allocation.amountPaise, 0),
+    })));
+    if (!planned) {
+      throw new AppError('OVERPAYMENT', 'Repayment exceeds the remaining confirmed udhaar that can be allocated');
+    }
+
+    const now = new Date();
+    const inserted = await tx.ledgerEntry.createMany({
+      data: {
+        merchantCustomerId: khata.id,
+        clientTxnId: body.clientTxnId,
+        type: 'REPAYMENT',
+        amountPaise: body.amountPaise,
+        direction: null,
+        status: 'CONFIRMED',
+        customerAck: 'PENDING',
+        source: body.source,
+        transcript: body.transcript ?? null,
+        createdByUserId: auth.userId,
+        confirmedAt: now,
+      },
+      skipDuplicates: true,
+    });
+    if (inserted.count !== 1) {
+      throw new AppError('CONFLICT', 'clientTxnId was concurrently used for another ledger entry');
+    }
+    const entry = await tx.ledgerEntry.findUniqueOrThrow({
+      where: {
+        merchantCustomerId_clientTxnId: {
+          merchantCustomerId: khata.id,
+          clientTxnId: body.clientTxnId,
+        },
+      },
+    });
+    await tx.repaymentAllocation.createMany({
+      data: planned.map((allocation) => ({
+        repaymentEntryId: entry.id,
+        udhaarEntryId: allocation.udhaarEntryId,
+        amountPaise: allocation.amountPaise,
+      })),
+    });
+    const outstandingPaise = await changeBalance(tx, khata.id, -body.amountPaise);
+    await audit(tx, 'LEDGER_REPAYMENT_RECORDED', { type: 'LedgerEntry', id: entry.id }, {
+      merchantCustomerId: khata.id,
+      amountPaise: body.amountPaise,
+      allocationCount: planned.length,
+    }, req);
+    return { entry: toEntry(entry), allocations: planned, outstandingPaise };
+  }, {
+    authorize: async ({ req, body }) => {
+      await assertKhataAccess(authOf(req), body.merchantCustomerId);
+    },
+  });
+
+  route(app, contract('GET', '/v1/ledger/consistency'), async () => {
+    const khatas = await prisma.$queryRaw<Array<{
+      id: string;
+      cachedPaise: number;
+      computedPaise: number;
+    }>>`
+      SELECT mc."id",
+             mc."outstandingPaise" AS "cachedPaise",
+             CAST(COALESCE(SUM(
+               CASE WHEN le."status" IN ('CONFIRMED', 'REVERSED') THEN
+                 CASE le."type"
+                   WHEN 'UDHAAR' THEN le."amountPaise"
+                   WHEN 'REPAYMENT' THEN -le."amountPaise"
+                   WHEN 'ADJUSTMENT' THEN
+                     CASE le."direction"
+                       WHEN 'INCREASE' THEN le."amountPaise"
+                       WHEN 'DECREASE' THEN -le."amountPaise"
+                       ELSE 0
+                     END
+                   ELSE 0
+                 END
+               ELSE 0 END
+             ), 0) AS INTEGER) AS "computedPaise"
+      FROM "MerchantCustomer" mc
+      LEFT JOIN "LedgerEntry" le ON le."merchantCustomerId" = mc."id"
+      GROUP BY mc."id", mc."outstandingPaise"
+    `;
+    const accounts = await prisma.postpaidAccount.findMany({
+      select: {
+        id: true,
+        limitPaise: true,
+        availablePaise: true,
+        outstandingPaise: true,
+        payments: { select: { amountPaise: true, status: true } },
+        repayments: { select: { amountPaise: true } },
+      },
+    });
+    const drift: Array<{
+      entityType: 'MerchantCustomer' | 'PostpaidAccount';
+      entityId: string;
+      field: string;
+      cachedPaise: number;
+      computedPaise: number;
+    }> = [];
+    for (const khata of khatas) {
+      if (khata.cachedPaise !== khata.computedPaise) {
+        drift.push({
+          entityType: 'MerchantCustomer',
+          entityId: khata.id,
+          field: 'outstandingPaise',
+          cachedPaise: khata.cachedPaise,
+          computedPaise: khata.computedPaise,
+        });
+      }
+    }
+    for (const account of accounts) {
+      const committedPayments = account.payments
+        .filter((payment) => payment.status === 'AUTHORIZED' || payment.status === 'SETTLED')
+        .reduce((sum, payment) => sum + payment.amountPaise, 0);
+      const repayments = account.repayments.reduce((sum, repayment) => sum + repayment.amountPaise, 0);
+      const computedOutstandingPaise = committedPayments - repayments;
+      const computedAvailablePaise = account.limitPaise - computedOutstandingPaise;
+      if (account.availablePaise !== computedAvailablePaise) {
+        drift.push({
+          entityType: 'PostpaidAccount', entityId: account.id, field: 'availablePaise',
+          cachedPaise: account.availablePaise, computedPaise: computedAvailablePaise,
+        });
+      }
+      if (account.outstandingPaise !== computedOutstandingPaise) {
+        drift.push({
+          entityType: 'PostpaidAccount', entityId: account.id, field: 'outstandingPaise',
+          cachedPaise: account.outstandingPaise, computedPaise: computedOutstandingPaise,
+        });
+      }
+    }
+    return { checkedKhatas: khatas.length, checkedAccounts: accounts.length, drift };
+  });
 
   route(app, contract('GET', '/v1/ledger/khata/:merchantCustomerId'), async ({ req, params, query }) => {
     const auth = authOf(req);

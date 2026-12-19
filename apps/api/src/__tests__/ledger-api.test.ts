@@ -19,21 +19,24 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
     customerA: phone(3),
     customerB: phone(4),
     customerC: phone(5),
+    admin: phone(6),
   };
   let app: FastifyInstance;
   let merchantA: { id: string; userId: string };
   let merchantB: { id: string; userId: string };
   let customerA: { id: string; userId: string };
   let customerB: { id: string; userId: string };
+  let adminUserId: string;
   let tokenA: string;
   let tokenB: string;
   let customerTokenA: string;
   let customerTokenB: string;
+  let adminToken: string;
   let khataA: string;
   let khataB: string;
   let khataExtra: string;
 
-  const token = (userId: string, role: 'MERCHANT' | 'CUSTOMER', merchantId: string | null, customerId: string | null) =>
+  const token = (userId: string, role: 'MERCHANT' | 'CUSTOMER' | 'ADMIN', merchantId: string | null, customerId: string | null) =>
     signToken({ userId, role, merchantId, customerId }, getConfig().JWT_SECRET, 3600).token;
   const post = (url: string, body: Record<string, unknown>, auth: string, idempotencyKey?: string) =>
     app.inject({
@@ -51,12 +54,14 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
   beforeAll(async () => {
     const makeUser = (phoneNumber: string, role: 'MERCHANT' | 'CUSTOMER') =>
       prisma.user.create({ data: { phone: phoneNumber, role, name: `Test ${phoneNumber}` } });
-    const [userA, userB, userCustomerA, userCustomerB] = await Promise.all([
+    const [userA, userB, userCustomerA, userCustomerB, admin] = await Promise.all([
       makeUser(values.merchantA, 'MERCHANT'),
       makeUser(values.merchantB, 'MERCHANT'),
       makeUser(values.customerA, 'CUSTOMER'),
       makeUser(values.customerB, 'CUSTOMER'),
+      prisma.user.create({ data: { phone: values.admin, role: 'ADMIN', name: 'Ledger test admin' } }),
     ]);
+    adminUserId = admin.id;
     merchantA = await prisma.merchant.create({
       data: { userId: userA.id, shopName: `Shop A ${run}`, city: 'Test', qrCode: `upi://test/${run}/a` },
     });
@@ -69,6 +74,7 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
     tokenB = token(userB.id, 'MERCHANT', merchantB.id, null);
     customerTokenA = token(userCustomerA.id, 'CUSTOMER', null, customerA.id);
     customerTokenB = token(userCustomerB.id, 'CUSTOMER', null, customerB.id);
+    adminToken = token(admin.id, 'ADMIN', null, null);
     app = buildApp();
     await app.ready();
 
@@ -97,6 +103,14 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
   afterAll(async () => {
     await app?.close();
     const khataIds = [khataA, khataB, khataExtra].filter(Boolean);
+    if (customerA?.id) {
+      await prisma.postpaidRepayment.deleteMany({ where: { account: { customerId: customerA.id } } });
+      await prisma.paymentAttempt.deleteMany({ where: { account: { customerId: customerA.id } } });
+      await prisma.postpaidAccount.deleteMany({ where: { customerId: customerA.id } });
+      await prisma.creditOffer.deleteMany({ where: { customerId: customerA.id } });
+      await prisma.lenderAssessment.deleteMany({ where: { customerId: customerA.id } });
+      await prisma.consentRecord.deleteMany({ where: { customerId: customerA.id } });
+    }
     const entries = await prisma.ledgerEntry.findMany({
       where: { merchantCustomerId: { in: khataIds } },
       select: { id: true },
@@ -202,6 +216,247 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
     expect(conflict.statusCode).toBe(409);
     expect(conflict.json().error.code).toBe('CONFLICT');
     expect(await prisma.ledgerEntry.count({ where: { merchantCustomerId: khataA, clientTxnId: body.clientTxnId } })).toBe(1);
+  });
+
+  it('records a partial repayment oldest-first and replays an identical request exactly once', async () => {
+    const oldest = await createEntry({ amountPaise: 1_000, merchantCustomerId: khataExtra });
+    const newer = await createEntry({ amountPaise: 3_000, merchantCustomerId: khataExtra });
+    await post(`/v1/ledger/entries/${oldest.id}/confirm`, {}, tokenA);
+    await post(`/v1/ledger/entries/${newer.id}/confirm`, {}, tokenA);
+    const body = {
+      merchantCustomerId: khataExtra,
+      clientTxnId: `partial-repayment-${run}`,
+      amountPaise: 1_500,
+      source: 'MANUAL',
+    };
+    const first = await post('/v1/ledger/repayments', body, tokenA, `repayment-key-${run}`);
+    const replay = await post('/v1/ledger/repayments', body, tokenA, `repayment-key-${run}`);
+    expect(first.statusCode, first.body).toBe(200);
+    expect(replay.statusCode, replay.body).toBe(200);
+    expect(replay.json().data).toEqual(first.json().data);
+    expect(first.json().data.entry).toMatchObject({
+      type: 'REPAYMENT', amountPaise: 1_500, status: 'CONFIRMED', direction: null,
+    });
+    expect(first.json().data.allocations).toEqual([
+      { udhaarEntryId: oldest.id, amountPaise: 1_000 },
+      { udhaarEntryId: newer.id, amountPaise: 500 },
+    ]);
+    expect(first.json().data.outstandingPaise).toBe(2_500);
+    const reversal = await post(`/v1/ledger/entries/${first.json().data.entry.id}/reverse`, {
+      clientTxnId: `reverse-partial-repayment-${run}`,
+      reason: 'Repayment was recorded against the wrong cash receipt',
+    }, tokenA, `reverse-partial-repayment-key-${run}`);
+    expect(reversal.statusCode, reversal.body).toBe(200);
+    expect(reversal.json().data.outstandingPaise).toBe(4_000);
+    const afterReversal = await post('/v1/ledger/repayments', {
+      ...body,
+      clientTxnId: `reallocated-after-reversal-${run}`,
+    }, tokenA, `reallocated-after-reversal-key-${run}`);
+    expect(afterReversal.statusCode, afterReversal.body).toBe(200);
+    expect(afterReversal.json().data.allocations).toEqual(first.json().data.allocations);
+    expect(afterReversal.json().data.outstandingPaise).toBe(2_500);
+    expect(await prisma.ledgerEntry.count({
+      where: { merchantCustomerId: khataExtra, clientTxnId: body.clientTxnId, type: 'REPAYMENT' },
+    })).toBe(1);
+    const remainder = await post('/v1/ledger/repayments', {
+      merchantCustomerId: khataExtra,
+      clientTxnId: `partial-remainder-${run}`,
+      amountPaise: 2_500,
+      source: 'MANUAL',
+    }, tokenA, `partial-remainder-key-${run}`);
+    expect(remainder.statusCode, remainder.body).toBe(200);
+    expect(remainder.json().data.outstandingPaise).toBe(0);
+  });
+
+  it('allows repayment of disputed confirmed debt and rejects zero, float, and overpayment inputs safely', async () => {
+    const debt = await createEntry({ amountPaise: 1_000, merchantCustomerId: khataExtra });
+    await post(`/v1/ledger/entries/${debt.id}/confirm`, {}, tokenA);
+    await prisma.ledgerEntry.update({ where: { id: debt.id }, data: { customerAck: 'DISPUTED' } });
+
+    const paid = await post('/v1/ledger/repayments', {
+      merchantCustomerId: khataExtra,
+      clientTxnId: `disputed-repayment-${run}`,
+      amountPaise: 100,
+      source: 'MANUAL',
+    }, tokenA, `disputed-repayment-key-${run}`);
+    expect(paid.statusCode, paid.body).toBe(200);
+    expect(paid.json().data.allocations).toEqual([{ udhaarEntryId: debt.id, amountPaise: 100 }]);
+
+    for (const [suffix, amount] of [['zero', 0], ['float', 1.5], ['over', 901]] as const) {
+      const response = await post('/v1/ledger/repayments', {
+        merchantCustomerId: khataExtra,
+        clientTxnId: `invalid-${suffix}-${run}`,
+        amountPaise: amount,
+        source: 'MANUAL',
+      }, tokenA, `invalid-${suffix}-key-${run}`);
+      expect(response.statusCode, response.body).toBe(suffix === 'over' ? 422 : 400);
+      if (suffix === 'over') expect(response.json().error.code).toBe('OVERPAYMENT');
+    }
+    expect((await prisma.merchantCustomer.findUniqueOrThrow({ where: { id: khataExtra } })).outstandingPaise).toBe(900);
+    const clearBalance = await post('/v1/ledger/repayments', {
+      merchantCustomerId: khataExtra,
+      clientTxnId: `disputed-remainder-${run}`,
+      amountPaise: 900,
+      source: 'MANUAL',
+    }, tokenA, `disputed-remainder-key-${run}`);
+    expect(clearBalance.statusCode, clearBalance.body).toBe(200);
+    expect(clearBalance.json().data.outstandingPaise).toBe(0);
+  });
+
+  it('allocates repayment against a confirmed increase adjustment without counting its reversal counter', async () => {
+    const adjustment = await createEntry({
+      type: 'ADJUSTMENT',
+      direction: 'INCREASE',
+      amountPaise: 10_000,
+      merchantCustomerId: khataExtra,
+    });
+    await post(`/v1/ledger/entries/${adjustment.id}/confirm`, {}, tokenA);
+
+    const repayment = await post('/v1/ledger/repayments', {
+      merchantCustomerId: khataExtra,
+      clientTxnId: `adjustment-repayment-${run}`,
+      amountPaise: 10_000,
+      source: 'MANUAL',
+    }, tokenA, `adjustment-repayment-key-${run}`);
+    expect(repayment.statusCode, repayment.body).toBe(200);
+    expect(repayment.json().data.allocations).toEqual([{ udhaarEntryId: adjustment.id, amountPaise: 10_000 }]);
+    expect(repayment.json().data.outstandingPaise).toBe(0);
+
+    const reverse = await post(`/v1/ledger/entries/${adjustment.id}/reverse`, {
+      clientTxnId: `reverse-adjustment-${run}`,
+      reason: 'Adjustment was recorded in error',
+    }, tokenA, `reverse-adjustment-key-${run}`);
+    expect(reverse.statusCode).toBe(422);
+    expect(reverse.json().error.code).toBe('OVERPAYMENT');
+    expect((await prisma.merchantCustomer.findUniqueOrThrow({ where: { id: khataExtra } })).outstandingPaise).toBe(0);
+  });
+
+  it('allows only one of two concurrent repayments that together exceed outstanding', async () => {
+    const debt = await createEntry({ amountPaise: 1_000, merchantCustomerId: khataExtra });
+    await post(`/v1/ledger/entries/${debt.id}/confirm`, {}, tokenA);
+    const attempt = (clientTxnId: string) => post('/v1/ledger/repayments', {
+      merchantCustomerId: khataExtra, clientTxnId, amountPaise: 700, source: 'MANUAL',
+    }, tokenA, `idem-${clientTxnId}`);
+    const [first, second] = await Promise.all([
+      attempt(`compete-a-${run}`),
+      attempt(`compete-b-${run}`),
+    ]);
+    expect([first.statusCode, second.statusCode].sort()).toEqual([200, 422]);
+    const winner = first.statusCode === 200 ? first : second;
+    const loser = first.statusCode === 422 ? first : second;
+    expect(winner.json().data.outstandingPaise).toBe(300);
+    expect(loser.json().error.code).toBe('OVERPAYMENT');
+    expect(await prisma.ledgerEntry.count({
+      where: {
+        merchantCustomerId: khataExtra,
+        type: 'REPAYMENT',
+        clientTxnId: { in: [`compete-a-${run}`, `compete-b-${run}`] },
+      },
+    })).toBe(1);
+    expect(await prisma.repaymentAllocation.aggregate({
+      where: {
+        repayment: {
+          merchantCustomerId: khataExtra,
+          clientTxnId: { in: [`compete-a-${run}`, `compete-b-${run}`] },
+        },
+      },
+      _sum: { amountPaise: true },
+    })).toMatchObject({ _sum: { amountPaise: 700 } });
+    const clearBalance = await post('/v1/ledger/repayments', {
+      merchantCustomerId: khataExtra,
+      clientTxnId: `competing-remainder-${run}`,
+      amountPaise: 300,
+      source: 'MANUAL',
+    }, tokenA, `competing-remainder-key-${run}`);
+    expect(clearBalance.statusCode, clearBalance.body).toBe(200);
+    expect(clearBalance.json().data.outstandingPaise).toBe(0);
+  });
+
+  it('reports no balance drift and restricts the consistency endpoint to admins', async () => {
+    expect((await get('/v1/ledger/consistency', tokenA)).statusCode).toBe(403);
+    const now = new Date();
+    const consent = await prisma.consentRecord.create({
+      data: {
+        customerId: customerA.id,
+        purpose: 'LENDER_DATA_SHARE',
+        scope: ['khata_summary'],
+        status: 'GRANTED',
+        otpVerifiedAt: now,
+      },
+    });
+    const assessment = await prisma.lenderAssessment.create({
+      data: {
+        customerId: customerA.id,
+        consentId: consent.id,
+        decision: 'APPROVED',
+        limitPaise: 100_000,
+        reasons: { test: 'consistency-repaid-account' },
+      },
+    });
+    const offer = await prisma.creditOffer.create({
+      data: {
+        customerId: customerA.id,
+        lenderAssessmentId: assessment.id,
+        status: 'ACCEPTED',
+        limitPaise: 100_000,
+        kfs: { test: true },
+        kfsVersion: 'test',
+        expiresAt: new Date(now.getTime() + 60_000),
+        acceptedAt: now,
+      },
+    });
+    const account = await prisma.postpaidAccount.create({
+      data: {
+        customerId: customerA.id,
+        offerId: offer.id,
+        limitPaise: 100_000,
+        availablePaise: 100_000,
+        outstandingPaise: 0,
+      },
+    });
+    const payment = await prisma.paymentAttempt.create({
+      data: {
+        accountId: account.id,
+        merchantId: merchantA.id,
+        clientTxnId: `settled-purchase-${run}`,
+        amountPaise: 30_000,
+        status: 'SETTLED',
+      },
+    });
+    const accountRepayment = await prisma.postpaidRepayment.create({
+      data: { accountId: account.id, clientTxnId: `postpaid-repayment-${run}`, amountPaise: 30_000 },
+    });
+    expect(payment.amountPaise).toBe(accountRepayment.amountPaise);
+
+    await prisma.merchantCustomer.update({
+      where: { id: khataA },
+      data: { outstandingPaise: { increment: 1 } },
+    });
+    const drifted = await get('/v1/ledger/consistency', adminToken);
+    expect(drifted.statusCode, drifted.body).toBe(200);
+    expect(drifted.json().data.drift).toContainEqual({
+      entityType: 'MerchantCustomer',
+      entityId: khataA,
+      field: 'outstandingPaise',
+      cachedPaise: expect.any(Number),
+      computedPaise: expect.any(Number),
+    });
+    await prisma.merchantCustomer.update({
+      where: { id: khataA },
+      data: { outstandingPaise: { decrement: 1 } },
+    });
+    const response = await get('/v1/ledger/consistency', adminToken);
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json().data.checkedKhatas).toBeGreaterThanOrEqual(3);
+    expect(response.json().data.checkedAccounts).toBeGreaterThanOrEqual(1);
+    expect(response.json().data.drift).toEqual([]);
+
+    await prisma.postpaidRepayment.delete({ where: { id: accountRepayment.id } });
+    await prisma.paymentAttempt.delete({ where: { id: payment.id } });
+    await prisma.postpaidAccount.delete({ where: { id: account.id } });
+    await prisma.creditOffer.delete({ where: { id: offer.id } });
+    await prisma.lenderAssessment.delete({ where: { id: assessment.id } });
+    await prisma.consentRecord.delete({ where: { id: consent.id } });
   });
 
   it('serializes confirm-versus-reverse races and rejects confirming a reversed entry', async () => {
