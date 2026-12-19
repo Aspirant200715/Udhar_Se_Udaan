@@ -19,6 +19,14 @@ const Env = z
     OTP_RATE_LIMIT_PER_IP_PER_MINUTE: z.coerce.number().int().positive().default(20),
     /** Upper bound on pending OTP challenges held in memory. */
     OTP_MAX_PENDING: z.coerce.number().int().positive().default(10_000),
+    STT_PROVIDER: z.enum(['mock', 'sarvam']).default('mock'),
+    STT_API_KEY: z.string().optional(),
+    STT_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(15_000),
+    VOICE_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
+  })
+  .refine((e) => e.STT_PROVIDER !== 'sarvam' || !!e.STT_API_KEY, {
+    path: ['STT_API_KEY'],
+    message: 'STT_API_KEY is required when STT_PROVIDER=sarvam',
   })
   .refine((e) => e.NODE_ENV !== 'production' || e.JWT_SECRET !== DEV_JWT_SECRET, {
     path: ['JWT_SECRET'],

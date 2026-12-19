@@ -1,0 +1,72 @@
+[
+  {
+    "transcript": "Sunita didi, ₹340 udhaar",
+    "language": "en-IN",
+    "customerName": "Sunita",
+    "amountPaise": 34000,
+    "type": "UDHAAR"
+  },
+  {
+    "transcript": "मीना को 250 रुपये उधार लिखो",
+    "language": "hi-IN",
+    "customerName": "मीना",
+    "amountPaise": 25000,
+    "type": "UDHAAR"
+  },
+  {
+    "transcript": "ರಮೇಶ್ ಅಣ್ಣನಿಗೆ ಮೂರು ನೂರು ರೂಪಾಯಿ ಸಾಲ ಕೊಟ್ಟೆ",
+    "language": "kn-IN",
+    "customerName": "ರಮೇಶ್",
+    "amountPaise": 30000,
+    "type": "UDHAAR"
+  },
+  {
+    "transcript": "Asha akka, 120 rupees udhaar",
+    "language": "en-IN",
+    "customerName": "Asha",
+    "amountPaise": 12000,
+    "type": "UDHAAR"
+  },
+  {
+    "transcript": "मोहन को तीन सौ चालीस रुपये उधार",
+    "language": "hi-IN",
+    "customerName": "मोहन",
+    "amountPaise": 34000,
+    "type": "UDHAAR"
+  },
+  {
+    "transcript": "Lakshmi, ಐದು ನೂರು ರೂಪಾಯಿ ಸಾಲ",
+    "language": "kn-IN",
+    "customerName": "Lakshmi",
+    "amountPaise": 50000,
+    "type": "UDHAAR"
+  },
+  {
+    "transcript": "Ravi bhai ko 75.50 rupees credit",
+    "language": "en-IN",
+    "customerName": "Ravi",
+    "amountPaise": 7550,
+    "type": "UDHAAR"
+  },
+  {
+    "transcript": "सीमा ने 340 वापस दिए",
+    "language": "hi-IN",
+    "customerName": "सीमा",
+    "amountPaise": 34000,
+    "type": "REPAYMENT"
+  },
+  {
+    "transcript": "Kavya, ಎರಡು ನೂರು ರೂಪಾಯಿ ಮರಳಿ ಕೊಟ್ಟೆ",
+    "language": "kn-IN",
+    "customerName": "Kavya",
+    "amountPaise": 20000,
+    "type": "REPAYMENT"
+  },
+  {
+    "transcript": "Sunita didi ko 340 wapas diye",
+    "language": "en-IN",
+    "customerName": "Sunita",
+    "amountPaise": 34000,
+    "type": "REPAYMENT"
+  }
+]

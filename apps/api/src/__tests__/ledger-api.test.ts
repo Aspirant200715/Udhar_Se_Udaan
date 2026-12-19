@@ -180,6 +180,37 @@ describe.skipIf(!hasDatabase)('merchant khata and ledger API', () => {
     expect(secondPage.json().data.nextCursor).toBeNull();
   });
 
+  it('extracts voice into review-only suggestions scoped to the authenticated merchant', async () => {
+    const before = await prisma.ledgerEntry.count({ where: { merchantCustomerId: khataA } });
+    const audioBase64 = Buffer.from('A customer, ₹340 udhaar').toString('base64');
+    const response = await post('/v1/voice/extract', {
+      audioBase64,
+      mimeType: 'audio/wav',
+      languageHint: 'en-IN',
+    }, tokenA);
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json().data).toMatchObject({
+      transcript: 'A customer, ₹340 udhaar',
+      customerName: 'A customer',
+      amountPaise: 34_000,
+      type: 'UDHAAR',
+      confidence: expect.any(Number),
+    });
+    expect(response.json().data.candidates[0]).toMatchObject({
+      merchantCustomerId: khataA,
+      displayName: 'A customer',
+    });
+    expect(await prisma.ledgerEntry.count({ where: { merchantCustomerId: khataA } })).toBe(before);
+
+    const unknown = await post('/v1/voice/extract', {
+      audioBase64: Buffer.from('Completely unknown person, ₹340 udhaar').toString('base64'),
+      mimeType: 'audio/wav',
+    }, tokenA);
+    expect(unknown.statusCode).toBe(200);
+    expect(unknown.json().data.customerName).toBe('Completely unknown person');
+    expect(unknown.json().data.candidates).toEqual([]);
+  });
+
   it('creates drafts without changing balance and confirms a concurrent double-confirm exactly once', async () => {
     const entry = await createEntry();
     expect(entry.status).toBe('PENDING_CONFIRMATION');

@@ -125,7 +125,7 @@ export const ROUTES: RouteDef[] = [
   { method: 'POST', path: '/v1/merchants/me/customers', summary: 'Create or link a customer by phone', owner: K, issue: 5, caller: 'merchant', idempotent: true, body: CreateCustomerBody, response: MerchantCustomerSchema, errors: ['CONFLICT'] },
 
   // voice (#7)
-  { method: 'POST', path: '/v1/voice/extract', summary: 'Audio to a draft extraction (no DB write)', owner: K, issue: 7, caller: 'merchant', idempotent: false, body: VoiceExtractBody, response: VoiceExtractionSchema, errors: ['RATE_LIMITED'] },
+  { method: 'POST', path: '/v1/voice/extract', summary: 'Audio to a draft extraction (no DB write)', owner: K, issue: 7, caller: 'merchant', idempotent: false, body: VoiceExtractBody, response: VoiceExtractionSchema, errors: ['RATE_LIMITED', 'VOICE_PROVIDER_UNAVAILABLE'] },
 
   // ledger (#5, #6)
   { method: 'POST', path: '/v1/ledger/entries', summary: 'Create a draft entry (PENDING_CONFIRMATION)', owner: K, issue: 5, caller: 'merchant', idempotent: true, body: CreateLedgerEntryBody, response: LedgerEntrySchema, errors: ['NOT_FOUND', 'CONFLICT'] },
