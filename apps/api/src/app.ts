@@ -6,6 +6,7 @@ import { API_BODY_LIMIT_BYTES, ERROR_HTTP_STATUS, REQUEST_ID_HEADER } from '@uda
 import { getConfig } from './lib/config';
 import { AppError } from './lib/errors';
 import { prisma } from './lib/db';
+import { startIdempotencyCleanup } from './lib/idempotency';
 import { modules } from './modules';
 import type { AuthModuleOptions } from './modules/auth/routes';
 
@@ -18,10 +19,20 @@ export function buildApp(opts: BuildAppOptions = {}) {
   const cfg = getConfig();
   const app = Fastify({
     bodyLimit: API_BODY_LIMIT_BYTES,
-    genReqId: (req) => (req.headers[REQUEST_ID_HEADER.toLowerCase()] as string) || randomUUID(),
+    genReqId: (req) => {
+      const id = req.headers[REQUEST_ID_HEADER.toLowerCase()];
+      return typeof id === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(id) ? id : randomUUID();
+    },
     logger: {
       level: cfg.LOG_LEVEL,
-      redact: ['req.headers.authorization', '*.otp', '*.token', '*.phone'],
+      redact: [
+        'req.headers.authorization',
+        ...['authorization', 'otp', 'token', 'phone'].flatMap((field) => [field, `*.${field}`, `*.*.${field}`]),
+      ],
+      serializers: {
+        // Raw URLs can contain personal data in path/query values. Use the route template.
+        req: (req) => ({ method: req.method, route: req.routeOptions?.url }),
+      },
       ...(opts.logStream ? { stream: opts.logStream } : {}),
     },
   });
@@ -45,7 +56,7 @@ export function buildApp(opts: BuildAppOptions = {}) {
         .status(ERROR_HTTP_STATUS[code])
         .send({ ok: false, error: { code, message: (err as Error).message }, requestId: req.id });
     }
-    req.log.error(err);
+    req.log.error({ errorType: (err as Error).name, errorCode: (err as { code?: string }).code }, 'request failed');
     return reply.status(500).send({ ok: false, error: { code: 'INTERNAL', message: 'Something went wrong' }, requestId: req.id });
   });
 
@@ -64,6 +75,14 @@ export function buildApp(opts: BuildAppOptions = {}) {
   app.get('/health', async () => {
     await prisma.$queryRaw`SELECT 1`;
     return { ok: true };
+  });
+
+  let stopCleanup: (() => Promise<void>) | undefined;
+  app.addHook('onReady', async () => {
+    stopCleanup = startIdempotencyCleanup(() => app.log.error('idempotency cleanup failed'));
+  });
+  app.addHook('onClose', async () => {
+    await stopCleanup?.();
   });
 
   for (const plugin of modules) app.register(plugin, { otpStore: opts.otpStore });
