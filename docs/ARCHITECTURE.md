@@ -9,7 +9,7 @@ Prototype for the Paytm Build for India AI Hackathon. All lending, KYC, UPI and 
 | App | Expo + React Native + TypeScript, one app with merchant and customer modes | Fast to demo on any Android phone; swap to bare RN later if native modules need it |
 | API | Node 20 + Fastify + TypeScript, **modular monolith** | One deployable, clear module folders; no microservices needed at this scale |
 | DB | PostgreSQL 16 + Prisma | Real transactions, row locks and unique constraints, which the money logic depends on |
-| Contracts | `packages/shared` (types, enums, money helpers) + `docs/API.md` | Both apps import the same types so nobody invents an interface |
+| Contracts | `packages/shared` (zod schemas, route table, enums, money helpers) → generated `docs/openapi.yaml` | Both apps import the same types so nobody invents an interface |
 | Voice | Provider interface: `mock` (default), Sarvam or Bhashini STT, LLM for extraction | Demo works offline with the mock; real provider is an env switch |
 | Auth | Phone + **simulated** OTP, JWT | Real OTP/KYC is out of scope |
 

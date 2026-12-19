@@ -1,8 +1,12 @@
 # API contract (v1)
 
-Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, message, details? }, requestId }` (types in `packages/shared/src/api.ts`). Amounts are integer paise. 🔑 = requires `Idempotency-Key`. Full OpenAPI spec lands in issue #2; until then this table is the contract. Change it only with the other owner's review.
+Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, message, details? }, requestId }` (types in `packages/shared/src/api.ts`). Amounts are integer paise. 🔑 = requires `Idempotency-Key`.
 
-`LedgerEntry.amountPaise` is always positive. `ADJUSTMENT` entries also carry `direction: 'INCREASE' | 'DECREASE'`; `UDHAAR` always increases the tab and `REPAYMENT` always decreases it, so those two types omit `direction`. Reversals mark the original `REVERSED` and add a linked counter `ADJUSTMENT`; balance recomputation counts `CONFIRMED` + `REVERSED` rows and excludes `PENDING_CONFIRMATION` drafts.
+**Source of truth:** `packages/shared/src/routes.ts` (route table + zod schemas). [`docs/openapi.yaml`](openapi.yaml) is generated from it with `npm run openapi -w packages/shared`, and CI fails if it is stale. This page is the human summary; a test keeps it in sync with the route table. Change routes only with the other owner's review.
+
+**Nullable fields** are sent as `null`, never omitted (e.g. `direction`, `transcript`, `confirmedAt`). **Lists** use cursor pagination: `?cursor=&limit=` (1–100, default 20) and return `{ items, nextCursor }`.
+
+`LedgerEntry.amountPaise` is always positive. `ADJUSTMENT` entries also carry `direction: 'INCREASE' | 'DECREASE'`; `UDHAAR` always increases the tab and `REPAYMENT` always decreases it, so those two types send `direction: null`. Reversals mark the original `REVERSED` and add a linked counter `ADJUSTMENT`; balance recomputation counts `CONFIRMED` + `REVERSED` rows and excludes `PENDING_CONFIRMATION` drafts.
 
 | Method & path | Who | Notes | Owner |
 |---|---|---|---|
@@ -20,6 +24,7 @@ Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, messag
 | POST `/v1/ledger/entries/:id/ack` | customer (own) | `ACKNOWLEDGED` or `DISPUTED` | Karthikeya |
 | GET `/v1/intelligence/shortlist` | merchant | `CreditAssessment[]` with reasons | Karthikeya |
 | GET `/v1/ledger/my-khatas` | customer | all khatas of this customer | Karthikeya |
+| GET `/v1/consent` | customer | consent history | Aspirant |
 | POST `/v1/consent` 🔑 | customer | grant `LENDER_DATA_SHARE` after OTP | Aspirant |
 | POST `/v1/consent/:id/revoke` | customer (own) | immediate effect | Aspirant |
 | POST `/v1/consent/assessments` 🔑 | customer | triggers simulated lender assessment, needs `GRANTED` consent | Aspirant |

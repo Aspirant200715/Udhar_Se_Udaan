@@ -1,0 +1,3229 @@
+# Generated file. Edit packages/shared/src/routes.ts and run `npm run openapi -w packages/shared`.
+openapi: 3.1.0
+info:
+  title: Udhaar se Udaan API
+  version: 1.0.0
+  description: |-
+    Generated from packages/shared/src/routes.ts. Do not edit by hand; run `npm run openapi -w packages/shared`.
+
+    All amounts are integer paise. Lending, KYC, UPI and settlement are simulated.
+servers:
+  - url: http://localhost:4000
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID
+        phone:
+          type: string
+          pattern: ^\+91[6-9]\d{9}$
+          description: Indian mobile number in E.164 format
+        role:
+          type: string
+          enum:
+            - MERCHANT
+            - CUSTOMER
+            - ADMIN
+        name:
+          type: string
+      required:
+        - id
+        - phone
+        - role
+        - name
+    Merchant:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID
+        userId:
+          type: string
+          format: uuid
+          description: UUID
+        shopName:
+          type: string
+        city:
+          type: string
+        qrCode:
+          type: string
+          description: Simulated UPI QR payload
+      required:
+        - id
+        - userId
+        - shopName
+        - city
+        - qrCode
+    MerchantCustomer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID
+        merchantId:
+          type: string
+          format: uuid
+          description: UUID
+        customerId:
+          type: string
+          format: uuid
+          description: UUID
+        displayName:
+          type: string
+          description: Name the shopkeeper uses, e.g. "Sunita didi"
+        customerName:
+          type: string
+        customerPhone:
+          type: string
+          pattern: ^\+91[6-9]\d{9}$
+          description: Indian mobile number in E.164 format
+        outstandingPaise:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise, may be 0
+        lastEntryAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: ISO 8601 timestamp
+      required:
+        - id
+        - merchantId
+        - customerId
+        - displayName
+        - customerName
+        - customerPhone
+        - outstandingPaise
+        - lastEntryAt
+    LedgerEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID
+        merchantCustomerId:
+          type: string
+          format: uuid
+          description: UUID
+        clientTxnId:
+          type: string
+          minLength: 8
+          maxLength: 64
+          pattern: ^[A-Za-z0-9_-]+$
+          description: Client-generated transaction ID, reused on retries to dedupe
+        type:
+          type: string
+          enum:
+            - UDHAAR
+            - REPAYMENT
+            - ADJUSTMENT
+        amountPaise:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise (₹1 = 100)
+        direction:
+          type:
+            - string
+            - "null"
+          enum:
+            - INCREASE
+            - DECREASE
+          description: Set only on ADJUSTMENT entries
+        status:
+          type: string
+          enum:
+            - PENDING_CONFIRMATION
+            - CONFIRMED
+            - REVERSED
+        customerAck:
+          type: string
+          enum:
+            - PENDING
+            - ACKNOWLEDGED
+            - DISPUTED
+        source:
+          type: string
+          enum:
+            - VOICE
+            - MANUAL
+        transcript:
+          type:
+            - string
+            - "null"
+        reversesEntryId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: UUID
+        createdAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp
+        confirmedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: ISO 8601 timestamp
+      required:
+        - id
+        - merchantCustomerId
+        - clientTxnId
+        - type
+        - amountPaise
+        - direction
+        - status
+        - customerAck
+        - source
+        - transcript
+        - reversesEntryId
+        - createdAt
+        - confirmedAt
+    RepaymentAllocation:
+      type: object
+      properties:
+        udhaarEntryId:
+          type: string
+          format: uuid
+          description: UUID
+        amountPaise:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise (₹1 = 100)
+      required:
+        - udhaarEntryId
+        - amountPaise
+    VoiceExtraction:
+      type: object
+      properties:
+        transcript:
+          type: string
+        language:
+          type: string
+          description: BCP-47 code, e.g. hi-IN, kn-IN
+        customerName:
+          type:
+            - string
+            - "null"
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              merchantCustomerId:
+                type: string
+                format: uuid
+                description: UUID
+              displayName:
+                type: string
+              score:
+                type: number
+                minimum: 0
+                maximum: 1
+            required:
+              - merchantCustomerId
+              - displayName
+              - score
+          description: Existing khatas that match the spoken name; empty if none
+        amountPaise:
+          type:
+            - integer
+            - "null"
+          exclusiveMinimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise (₹1 = 100)
+        type:
+          type:
+            - string
+            - "null"
+          enum:
+            - UDHAAR
+            - REPAYMENT
+            - ADJUSTMENT
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Below 0.7 the app forces manual review
+      required:
+        - transcript
+        - language
+        - customerName
+        - candidates
+        - amountPaise
+        - type
+        - confidence
+    CreditAssessment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID
+        merchantCustomerId:
+          type: string
+          format: uuid
+          description: UUID
+        band:
+          type: string
+          enum:
+            - STRONG
+            - GOOD
+            - INSUFFICIENT_EVIDENCE
+            - NOT_SHORTLISTED
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Explainable rules only; no protected attributes
+        reasons:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              text:
+                type: string
+            required:
+              - code
+              - text
+        modelVersion:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp
+      required:
+        - id
+        - merchantCustomerId
+        - band
+        - score
+        - reasons
+        - modelVersion
+        - createdAt
+    ConsentRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID
+        customerId:
+          type: string
+          format: uuid
+          description: UUID
+        purpose:
+          type: string
+          enum:
+            - LENDER_DATA_SHARE
+        status:
+          type: string
+          enum:
+            - GRANTED
+            - REVOKED
+        scope:
+          type: array
+          items:
+            type: string
+            enum:
+              - KHATA_SUMMARY
+              - REPAYMENT_HISTORY
+              - UPI_HISTORY
+        grantedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp
+        revokedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: ISO 8601 timestamp
+      required:
+        - id
+        - customerId
+        - purpose
+        - status
+        - scope
+        - grantedAt
+        - revokedAt
+    LenderAssessment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID
+        customerId:
+          type: string
+          format: uuid
+          description: UUID
+        consentId:
+          type: string
+          format: uuid
+          description: UUID
+        decision:
+          type: string
+          enum:
+            - APPROVED
+            - DECLINED
+            - REFER
+        limitPaise:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+          description: 0 when DECLINED or REFER
+        reasons:
+          type: array
+          items:
+            type: string
+        simulated:
+          type: boolean
+          enum:
+            - true
+          description: "Always true: no real lender is called"
+        createdAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp
+      required:
+        - id
+        - customerId
+        - consentId
+        - decision
+        - limitPaise
+        - reasons
+        - simulated
+        - createdAt
+    KFS:
+      type: object
+      properties:
+        lender:
+          type: string
+        limitPaise:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise (₹1 = 100)
+        interestFreeDays:
+          type: integer
+          minimum: 0
+        annualRatePct:
+          type: string
+          pattern: ^\d+(\.\d{1,2})?$
+          description: Decimal string, e.g. "24.00"
+        lateFeePaise:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise, may be 0
+        processingFeePaise:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise, may be 0
+        grievanceContact:
+          type: string
+        version:
+          type: string
+      required:
+        - lender
+        - limitPaise
+        - interestFreeDays
+        - annualRatePct
+        - lateFeePaise
+        - processingFeePaise
+        - grievanceContact
+        - version
+    CreditOffer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID
+        customerId:
+          type: string
+          format: uuid
+          description: UUID
+        lenderAssessmentId:
+          type: string
+          format: uuid
+          description: UUID
+        status:
+          type: string
+          enum:
+            - OFFERED
+            - ACCEPTED
+            - DECLINED
+            - EXPIRED
+        limitPaise:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise (₹1 = 100)
+        expiresAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp
+        acceptedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: ISO 8601 timestamp
+        kfs:
+          $ref: "#/components/schemas/KFS"
+      required:
+        - id
+        - customerId
+        - lenderAssessmentId
+        - status
+        - limitPaise
+        - expiresAt
+        - acceptedAt
+        - kfs
+    PostpaidAccount:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID
+        customerId:
+          type: string
+          format: uuid
+          description: UUID
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - SUSPENDED
+            - CLOSED
+        limitPaise:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise (₹1 = 100)
+        availablePaise:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise, may be 0
+        outstandingPaise:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise, may be 0
+        dueDate:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: ISO 8601 timestamp
+      required:
+        - id
+        - customerId
+        - status
+        - limitPaise
+        - availablePaise
+        - outstandingPaise
+        - dueDate
+    PostpaidRepayment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID
+        accountId:
+          type: string
+          format: uuid
+          description: UUID
+        clientTxnId:
+          type: string
+          minLength: 8
+          maxLength: 64
+          pattern: ^[A-Za-z0-9_-]+$
+          description: Client-generated transaction ID, reused on retries to dedupe
+        amountPaise:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise (₹1 = 100)
+        createdAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp
+      required:
+        - id
+        - accountId
+        - clientTxnId
+        - amountPaise
+        - createdAt
+    PaymentAttempt:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID
+        accountId:
+          type: string
+          format: uuid
+          description: UUID
+        merchantId:
+          type: string
+          format: uuid
+          description: UUID
+        merchantShopName:
+          type: string
+        clientTxnId:
+          type: string
+          minLength: 8
+          maxLength: 64
+          pattern: ^[A-Za-z0-9_-]+$
+          description: Client-generated transaction ID, reused on retries to dedupe
+        amountPaise:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise (₹1 = 100)
+        status:
+          type: string
+          enum:
+            - CREATED
+            - AUTHORIZED
+            - FAILED
+            - EXPIRED
+            - REVERSED
+            - SETTLED
+        failureReason:
+          type:
+            - string
+            - "null"
+        createdAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp
+        updatedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp
+      required:
+        - id
+        - accountId
+        - merchantId
+        - merchantShopName
+        - clientTxnId
+        - amountPaise
+        - status
+        - failureReason
+        - createdAt
+        - updatedAt
+    MerchantSettlement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID
+        paymentAttemptId:
+          type: string
+          format: uuid
+          description: UUID
+        merchantId:
+          type: string
+          format: uuid
+          description: UUID
+        amountPaise:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 1000000000
+          description: Amount in integer paise (₹1 = 100)
+        status:
+          type: string
+          enum:
+            - PENDING
+            - SETTLED
+            - FAILED
+        settledAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: ISO 8601 timestamp
+      required:
+        - id
+        - paymentAttemptId
+        - merchantId
+        - amountPaise
+        - status
+        - settledAt
+    ApiError:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+            - VALIDATION_FAILED
+            - UNAUTHENTICATED
+            - FORBIDDEN
+            - NOT_FOUND
+            - CONFLICT
+            - VERSION_MISMATCH
+            - IDEMPOTENCY_KEY_REUSED
+            - REQUEST_IN_PROGRESS
+            - INSUFFICIENT_CREDIT
+            - OVERPAYMENT
+            - CONSENT_REQUIRED
+            - OFFER_EXPIRED
+            - INVALID_STATE_TRANSITION
+            - RATE_LIMITED
+            - INTERNAL
+        message:
+          type: string
+        details: {}
+      required:
+        - code
+        - message
+    ApiFailure:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          enum:
+            - false
+        error:
+          $ref: "#/components/schemas/ApiError"
+        requestId:
+          type: string
+      required:
+        - ok
+        - error
+        - requestId
+  parameters: {}
+paths:
+  /v1/auth/otp/request:
+    post:
+      operationId: postAuthOtpRequest
+      summary: Send a simulated OTP
+      description: "Public. Owner: @Aspirant200715, issue #3."
+      tags:
+        - auth
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone:
+                  type: string
+                  pattern: ^\+91[6-9]\d{9}$
+                  description: Indian mobile number in E.164 format
+              required:
+                - phone
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      expiresAt:
+                        type: string
+                        format: date-time
+                        description: ISO 8601 timestamp
+                      resendAfterSeconds:
+                        type: integer
+                        exclusiveMinimum: 0
+                    required:
+                      - expiresAt
+                      - resendAfterSeconds
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "429":
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/auth/otp/verify:
+    post:
+      operationId: postAuthOtpVerify
+      summary: Verify OTP and get a JWT
+      description: "Public. Owner: @Aspirant200715, issue #3."
+      tags:
+        - auth
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone:
+                  type: string
+                  pattern: ^\+91[6-9]\d{9}$
+                  description: Indian mobile number in E.164 format
+                otp:
+                  type: string
+                  pattern: ^\d{6}$
+                  description: 6-digit OTP (simulated)
+              required:
+                - phone
+                - otp
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      token:
+                        type: string
+                        description: "JWT, send as Authorization: Bearer <token>"
+                      expiresAt:
+                        type: string
+                        format: date-time
+                        description: ISO 8601 timestamp
+                      user:
+                        $ref: "#/components/schemas/User"
+                      merchantId:
+                        type:
+                          - string
+                          - "null"
+                        format: uuid
+                        description: UUID
+                      customerId:
+                        type:
+                          - string
+                          - "null"
+                        format: uuid
+                        description: UUID
+                    required:
+                      - token
+                      - expiresAt
+                      - user
+                      - merchantId
+                      - customerId
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "429":
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/merchants/me:
+    get:
+      operationId: getMerchantsMe
+      summary: Merchant profile and dashboard totals
+      description: "Merchant JWT; only the caller's own merchant data. Owner: @Karthikeya63056, issue #5."
+      tags:
+        - merchants
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      merchant:
+                        $ref: "#/components/schemas/Merchant"
+                      totals:
+                        type: object
+                        properties:
+                          customerCount:
+                            type: integer
+                            minimum: 0
+                          outstandingPaise:
+                            type: integer
+                            minimum: 0
+                            maximum: 1000000000
+                            description: Amount in integer paise, may be 0
+                          lateCustomerCount:
+                            type: integer
+                            minimum: 0
+                          pendingDraftCount:
+                            type: integer
+                            minimum: 0
+                        required:
+                          - customerCount
+                          - outstandingPaise
+                          - lateCustomerCount
+                          - pendingDraftCount
+                    required:
+                      - merchant
+                      - totals
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/merchants/me/customers:
+    get:
+      operationId: getMerchantsMeCustomers
+      summary: Khata list with outstanding balances
+      description: "Merchant JWT; only the caller's own merchant data. Owner: @Karthikeya63056, issue #5."
+      tags:
+        - merchants
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: cursor
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          required: false
+          name: limit
+          in: query
+        - schema:
+            type: string
+            maxLength: 80
+            description: Matches display name, name or phone
+          required: false
+          description: Matches display name, name or phone
+          name: search
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/MerchantCustomer"
+                      nextCursor:
+                        type:
+                          - string
+                          - "null"
+                    required:
+                      - items
+                      - nextCursor
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+    post:
+      operationId: postMerchantsMeCustomers
+      summary: Create or link a customer by phone
+      description: "Merchant JWT; only the caller's own merchant data. Requires `Idempotency-Key`. Owner: @Karthikeya63056, issue #5."
+      tags:
+        - merchants
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            description: Client-generated key; reuse it on every retry of this request
+          required: true
+          description: Client-generated key; reuse it on every retry of this request
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone:
+                  type: string
+                  pattern: ^\+91[6-9]\d{9}$
+                  description: Indian mobile number in E.164 format
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                displayName:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  description: What the shopkeeper calls them, e.g. "Sunita didi"
+              required:
+                - phone
+                - name
+                - displayName
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/MerchantCustomer"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "409":
+          description: CONFLICT, REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/voice/extract:
+    post:
+      operationId: postVoiceExtract
+      summary: Audio to a draft extraction (no DB write)
+      description: "Merchant JWT; only the caller's own merchant data. Owner: @Karthikeya63056, issue #7."
+      tags:
+        - voice
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                audioBase64:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000000
+                mimeType:
+                  type: string
+                  enum:
+                    - audio/m4a
+                    - audio/mp4
+                    - audio/aac
+                    - audio/wav
+                    - audio/webm
+                languageHint:
+                  type: string
+                  enum:
+                    - hi-IN
+                    - kn-IN
+                    - en-IN
+              required:
+                - audioBase64
+                - mimeType
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/VoiceExtraction"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "429":
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/ledger/entries:
+    post:
+      operationId: postLedgerEntries
+      summary: Create a draft entry (PENDING_CONFIRMATION)
+      description: "Merchant JWT; only the caller's own merchant data. Requires `Idempotency-Key`. Owner: @Karthikeya63056, issue #5."
+      tags:
+        - ledger
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            description: Client-generated key; reuse it on every retry of this request
+          required: true
+          description: Client-generated key; reuse it on every retry of this request
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                merchantCustomerId:
+                  type: string
+                  format: uuid
+                  description: UUID
+                clientTxnId:
+                  type: string
+                  minLength: 8
+                  maxLength: 64
+                  pattern: ^[A-Za-z0-9_-]+$
+                  description: Client-generated transaction ID, reused on retries to dedupe
+                type:
+                  type: string
+                  enum:
+                    - UDHAAR
+                    - ADJUSTMENT
+                amountPaise:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 1000000000
+                  description: Amount in integer paise (₹1 = 100)
+                direction:
+                  type: string
+                  enum:
+                    - INCREASE
+                    - DECREASE
+                source:
+                  type: string
+                  enum:
+                    - VOICE
+                    - MANUAL
+                transcript:
+                  type: string
+                  maxLength: 2000
+              required:
+                - merchantCustomerId
+                - clientTxnId
+                - type
+                - amountPaise
+                - source
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/LedgerEntry"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "409":
+          description: REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/ledger/entries/{id}/confirm:
+    post:
+      operationId: postLedgerEntriesByIdConfirm
+      summary: Confirm a draft; updates the balance once
+      description: "Merchant JWT; only the caller's own merchant data. Owner: @Karthikeya63056, issue #5."
+      tags:
+        - ledger
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            description: UUID
+          required: true
+          description: UUID
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      entry:
+                        $ref: "#/components/schemas/LedgerEntry"
+                      outstandingPaise:
+                        type: integer
+                        minimum: 0
+                        maximum: 1000000000
+                        description: Khata balance after this change, from the server
+                    required:
+                      - entry
+                      - outstandingPaise
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "409":
+          description: VERSION_MISMATCH
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: INVALID_STATE_TRANSITION
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/ledger/entries/{id}/reverse:
+    post:
+      operationId: postLedgerEntriesByIdReverse
+      summary: Reverse a confirmed entry with a linked counter entry
+      description: "Merchant JWT; only the caller's own merchant data. Requires `Idempotency-Key`. Owner: @Karthikeya63056, issue #5."
+      tags:
+        - ledger
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            description: UUID
+          required: true
+          description: UUID
+          name: id
+          in: path
+        - schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            description: Client-generated key; reuse it on every retry of this request
+          required: true
+          description: Client-generated key; reuse it on every retry of this request
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                clientTxnId:
+                  type: string
+                  minLength: 8
+                  maxLength: 64
+                  pattern: ^[A-Za-z0-9_-]+$
+                  description: Client-generated transaction ID, reused on retries to dedupe
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 300
+              required:
+                - clientTxnId
+                - reason
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      reversed:
+                        $ref: "#/components/schemas/LedgerEntry"
+                      counterEntry:
+                        $ref: "#/components/schemas/LedgerEntry"
+                      outstandingPaise:
+                        type: integer
+                        minimum: 0
+                        maximum: 1000000000
+                        description: Khata balance after this change, from the server
+                    required:
+                      - reversed
+                      - counterEntry
+                      - outstandingPaise
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "409":
+          description: CONFLICT, REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: INVALID_STATE_TRANSITION, IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/ledger/repayments:
+    post:
+      operationId: postLedgerRepayments
+      summary: Record a full or partial repayment
+      description: "Merchant JWT; only the caller's own merchant data. Requires `Idempotency-Key`. Owner: @Karthikeya63056, issue #6."
+      tags:
+        - ledger
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            description: Client-generated key; reuse it on every retry of this request
+          required: true
+          description: Client-generated key; reuse it on every retry of this request
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                merchantCustomerId:
+                  type: string
+                  format: uuid
+                  description: UUID
+                clientTxnId:
+                  type: string
+                  minLength: 8
+                  maxLength: 64
+                  pattern: ^[A-Za-z0-9_-]+$
+                  description: Client-generated transaction ID, reused on retries to dedupe
+                amountPaise:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 1000000000
+                  description: Amount in integer paise (₹1 = 100)
+                source:
+                  type: string
+                  enum:
+                    - VOICE
+                    - MANUAL
+                transcript:
+                  type: string
+                  maxLength: 2000
+              required:
+                - merchantCustomerId
+                - clientTxnId
+                - amountPaise
+                - source
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      entry:
+                        $ref: "#/components/schemas/LedgerEntry"
+                      allocations:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/RepaymentAllocation"
+                        description: Which udhaar entries this repayment paid, oldest first
+                      outstandingPaise:
+                        type: integer
+                        minimum: 0
+                        maximum: 1000000000
+                        description: Khata balance after this change, from the server
+                    required:
+                      - entry
+                      - allocations
+                      - outstandingPaise
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "409":
+          description: REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: OVERPAYMENT, IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/ledger/khata/{merchantCustomerId}:
+    get:
+      operationId: getLedgerKhataByMerchantCustomerId
+      summary: Khata history with repayment allocations
+      description: "Merchant JWT (own khatas) or customer JWT (own khatas). Owner: @Karthikeya63056, issue #5."
+      tags:
+        - ledger
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            description: UUID
+          required: true
+          description: UUID
+          name: merchantCustomerId
+          in: path
+        - schema:
+            type: string
+            minLength: 1
+            description: Opaque cursor from the previous page
+          required: false
+          description: Opaque cursor from the previous page
+          name: cursor
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      khata:
+                        $ref: "#/components/schemas/MerchantCustomer"
+                      shopName:
+                        type: string
+                      entries:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                              format: uuid
+                              description: UUID
+                            merchantCustomerId:
+                              type: string
+                              format: uuid
+                              description: UUID
+                            clientTxnId:
+                              type: string
+                              minLength: 8
+                              maxLength: 64
+                              pattern: ^[A-Za-z0-9_-]+$
+                              description: Client-generated transaction ID, reused on retries to dedupe
+                            type:
+                              type: string
+                              enum:
+                                - UDHAAR
+                                - REPAYMENT
+                                - ADJUSTMENT
+                            amountPaise:
+                              type: integer
+                              exclusiveMinimum: 0
+                              maximum: 1000000000
+                              description: Amount in integer paise (₹1 = 100)
+                            direction:
+                              type:
+                                - string
+                                - "null"
+                              enum:
+                                - INCREASE
+                                - DECREASE
+                              description: Set only on ADJUSTMENT entries
+                            status:
+                              type: string
+                              enum:
+                                - PENDING_CONFIRMATION
+                                - CONFIRMED
+                                - REVERSED
+                            customerAck:
+                              type: string
+                              enum:
+                                - PENDING
+                                - ACKNOWLEDGED
+                                - DISPUTED
+                            source:
+                              type: string
+                              enum:
+                                - VOICE
+                                - MANUAL
+                            transcript:
+                              type:
+                                - string
+                                - "null"
+                            reversesEntryId:
+                              type:
+                                - string
+                                - "null"
+                              format: uuid
+                              description: UUID
+                            createdAt:
+                              type: string
+                              format: date-time
+                              description: ISO 8601 timestamp
+                            confirmedAt:
+                              type:
+                                - string
+                                - "null"
+                              format: date-time
+                              description: ISO 8601 timestamp
+                            allocations:
+                              type: array
+                              items:
+                                $ref: "#/components/schemas/RepaymentAllocation"
+                          required:
+                            - id
+                            - merchantCustomerId
+                            - clientTxnId
+                            - type
+                            - amountPaise
+                            - direction
+                            - status
+                            - customerAck
+                            - source
+                            - transcript
+                            - reversesEntryId
+                            - createdAt
+                            - confirmedAt
+                            - allocations
+                      nextCursor:
+                        type:
+                          - string
+                          - "null"
+                    required:
+                      - khata
+                      - shopName
+                      - entries
+                      - nextCursor
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/ledger/entries/{id}/ack:
+    post:
+      operationId: postLedgerEntriesByIdAck
+      summary: Customer acknowledges or disputes an entry
+      description: "Customer JWT; only the caller's own data. Owner: @Karthikeya63056, issue #5."
+      tags:
+        - ledger
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            description: UUID
+          required: true
+          description: UUID
+          name: id
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ack:
+                  type: string
+                  enum:
+                    - ACKNOWLEDGED
+                    - DISPUTED
+                reason:
+                  type: string
+                  maxLength: 300
+              required:
+                - ack
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/LedgerEntry"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: INVALID_STATE_TRANSITION
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/ledger/my-khatas:
+    get:
+      operationId: getLedgerMyKhatas
+      summary: All of the customer's khatas
+      description: "Customer JWT; only the caller's own data. Owner: @Karthikeya63056, issue #5."
+      tags:
+        - ledger
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        merchantCustomerId:
+                          type: string
+                          format: uuid
+                          description: UUID
+                        merchantId:
+                          type: string
+                          format: uuid
+                          description: UUID
+                        shopName:
+                          type: string
+                        outstandingPaise:
+                          type: integer
+                          minimum: 0
+                          maximum: 1000000000
+                          description: Amount in integer paise, may be 0
+                        lastEntryAt:
+                          type:
+                            - string
+                            - "null"
+                          format: date-time
+                          description: ISO 8601 timestamp
+                        pendingAckCount:
+                          type: integer
+                          minimum: 0
+                          description: Entries waiting for the customer to acknowledge or dispute
+                      required:
+                        - merchantCustomerId
+                        - merchantId
+                        - shopName
+                        - outstandingPaise
+                        - lastEntryAt
+                        - pendingAckCount
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/ledger/consistency:
+    get:
+      operationId: getLedgerConsistency
+      summary: Recompute cached balances and report drift
+      description: "ADMIN role only. Not exposed in the app. Owner: @Karthikeya63056, issue #6."
+      tags:
+        - ledger
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      checkedKhatas:
+                        type: integer
+                        minimum: 0
+                      checkedAccounts:
+                        type: integer
+                        minimum: 0
+                      drift:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            entityType:
+                              type: string
+                              enum:
+                                - MerchantCustomer
+                                - PostpaidAccount
+                            entityId:
+                              type: string
+                              format: uuid
+                              description: UUID
+                            field:
+                              type: string
+                            cachedPaise:
+                              type: integer
+                            computedPaise:
+                              type: integer
+                          required:
+                            - entityType
+                            - entityId
+                            - field
+                            - cachedPaise
+                            - computedPaise
+                    required:
+                      - checkedKhatas
+                      - checkedAccounts
+                      - drift
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/intelligence/shortlist:
+    get:
+      operationId: getIntelligenceShortlist
+      summary: AI shortlist with reasons (not a lender decision)
+      description: "Merchant JWT; only the caller's own merchant data. Owner: @Karthikeya63056, issue #10."
+      tags:
+        - intelligence
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      insights:
+                        type: object
+                        properties:
+                          stuckPaise:
+                            type: integer
+                            minimum: 0
+                            maximum: 1000000000
+                            description: Total udhaar outstanding across all khatas
+                          lateCustomerCount:
+                            type: integer
+                            minimum: 0
+                          onTimeSharePct:
+                            type: integer
+                            minimum: 0
+                            maximum: 100
+                        required:
+                          - stuckPaise
+                          - lateCustomerCount
+                          - onTimeSharePct
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            khata:
+                              $ref: "#/components/schemas/MerchantCustomer"
+                            assessment:
+                              $ref: "#/components/schemas/CreditAssessment"
+                          required:
+                            - khata
+                            - assessment
+                    required:
+                      - insights
+                      - items
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/consent:
+    get:
+      operationId: getConsent
+      summary: Customer's consent history
+      description: "Customer JWT; only the caller's own data. Owner: @Aspirant200715, issue #11."
+      tags:
+        - consent
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ConsentRecord"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+    post:
+      operationId: postConsent
+      summary: Grant LENDER_DATA_SHARE consent after OTP
+      description: "Customer JWT; only the caller's own data. Requires `Idempotency-Key`. Owner: @Aspirant200715, issue #11."
+      tags:
+        - consent
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            description: Client-generated key; reuse it on every retry of this request
+          required: true
+          description: Client-generated key; reuse it on every retry of this request
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                purpose:
+                  type: string
+                  enum:
+                    - LENDER_DATA_SHARE
+                scope:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                      - KHATA_SUMMARY
+                      - REPAYMENT_HISTORY
+                      - UPI_HISTORY
+                  minItems: 1
+                otp:
+                  type: string
+                  pattern: ^\d{6}$
+                  description: 6-digit OTP (simulated)
+              required:
+                - purpose
+                - scope
+                - otp
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/ConsentRecord"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "409":
+          description: REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/consent/{id}/revoke:
+    post:
+      operationId: postConsentByIdRevoke
+      summary: Revoke consent with immediate effect
+      description: "Customer JWT; only the caller's own data. Owner: @Aspirant200715, issue #11."
+      tags:
+        - consent
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            description: UUID
+          required: true
+          description: UUID
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/ConsentRecord"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: INVALID_STATE_TRANSITION
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/consent/assessments:
+    post:
+      operationId: postConsentAssessments
+      summary: Run the simulated lender assessment
+      description: "Customer JWT; only the caller's own data. Requires `Idempotency-Key`. Owner: @Aspirant200715, issue #11."
+      tags:
+        - consent
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            description: Client-generated key; reuse it on every retry of this request
+          required: true
+          description: Client-generated key; reuse it on every retry of this request
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                consentId:
+                  type: string
+                  format: uuid
+                  description: UUID
+              required:
+                - consentId
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/LenderAssessment"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "409":
+          description: REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: CONSENT_REQUIRED, IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/credit/offers:
+    get:
+      operationId: getCreditOffers
+      summary: Offers with their KFS
+      description: "Customer JWT; only the caller's own data. Owner: @Aspirant200715, issue #12."
+      tags:
+        - credit
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CreditOffer"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/credit/offers/{id}/accept:
+    post:
+      operationId: postCreditOffersByIdAccept
+      summary: Accept an offer and activate the Postpaid account
+      description: "Customer JWT; only the caller's own data. Requires `Idempotency-Key`. Owner: @Aspirant200715, issue #12."
+      tags:
+        - credit
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            description: UUID
+          required: true
+          description: UUID
+          name: id
+          in: path
+        - schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            description: Client-generated key; reuse it on every retry of this request
+          required: true
+          description: Client-generated key; reuse it on every retry of this request
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kfsVersion:
+                  type: string
+                  minLength: 1
+              required:
+                - kfsVersion
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      offer:
+                        $ref: "#/components/schemas/CreditOffer"
+                      account:
+                        $ref: "#/components/schemas/PostpaidAccount"
+                    required:
+                      - offer
+                      - account
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "409":
+          description: CONFLICT, REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: OFFER_EXPIRED, INVALID_STATE_TRANSITION, IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/credit/account:
+    get:
+      operationId: getCreditAccount
+      summary: Postpaid limit, available, outstanding, due date
+      description: "Customer JWT; only the caller's own data. Owner: @Aspirant200715, issue #12."
+      tags:
+        - credit
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/PostpaidAccount"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/credit/account/repayments:
+    post:
+      operationId: postCreditAccountRepayments
+      summary: Repay the Postpaid balance
+      description: "Customer JWT; only the caller's own data. Requires `Idempotency-Key`. Owner: @Aspirant200715, issue #13."
+      tags:
+        - credit
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            description: Client-generated key; reuse it on every retry of this request
+          required: true
+          description: Client-generated key; reuse it on every retry of this request
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                clientTxnId:
+                  type: string
+                  minLength: 8
+                  maxLength: 64
+                  pattern: ^[A-Za-z0-9_-]+$
+                  description: Client-generated transaction ID, reused on retries to dedupe
+                amountPaise:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 1000000000
+                  description: Amount in integer paise (₹1 = 100)
+              required:
+                - clientTxnId
+                - amountPaise
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      repayment:
+                        $ref: "#/components/schemas/PostpaidRepayment"
+                      account:
+                        $ref: "#/components/schemas/PostpaidAccount"
+                    required:
+                      - repayment
+                      - account
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "409":
+          description: REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: OVERPAYMENT, IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/payments:
+    post:
+      operationId: postPayments
+      summary: Pay a merchant QR from the Postpaid line
+      description: "Customer JWT; only the caller's own data. Requires `Idempotency-Key`. Owner: @Aspirant200715, issue #13."
+      tags:
+        - payments
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            description: Client-generated key; reuse it on every retry of this request
+          required: true
+          description: Client-generated key; reuse it on every retry of this request
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                merchantQr:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: Payload scanned from the shop QR
+                amountPaise:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 1000000000
+                  description: Amount in integer paise (₹1 = 100)
+                clientTxnId:
+                  type: string
+                  minLength: 8
+                  maxLength: 64
+                  pattern: ^[A-Za-z0-9_-]+$
+                  description: Client-generated transaction ID, reused on retries to dedupe
+              required:
+                - merchantQr
+                - amountPaise
+                - clientTxnId
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/PaymentAttempt"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "409":
+          description: REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: INSUFFICIENT_CREDIT, INVALID_STATE_TRANSITION, IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/payments/{id}:
+    get:
+      operationId: getPaymentsById
+      summary: Payment status, used to reconcile after a timeout
+      description: "Merchant JWT (own khatas) or customer JWT (own khatas). Owner: @Aspirant200715, issue #13."
+      tags:
+        - payments
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            description: UUID
+          required: true
+          description: UUID
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      payment:
+                        $ref: "#/components/schemas/PaymentAttempt"
+                      settlement:
+                        allOf:
+                          - $ref: "#/components/schemas/MerchantSettlement"
+                          - type:
+                              - object
+                              - "null"
+                    required:
+                      - payment
+                      - settlement
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/payments/{id}/settle:
+    post:
+      operationId: postPaymentsByIdSettle
+      summary: Simulated merchant settlement (duplicate calls are no-ops)
+      description: "Internal simulation hook, ADMIN role only. Never called by the app. Owner: @Aspirant200715, issue #13."
+      tags:
+        - payments
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            description: UUID
+          required: true
+          description: UUID
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/MerchantSettlement"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: INVALID_STATE_TRANSITION
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/merchants/me/payments:
+    get:
+      operationId: getMerchantsMePayments
+      summary: Postpaid payments received and their settlement
+      description: "Merchant JWT; only the caller's own merchant data. Owner: @Aspirant200715, issue #13."
+      tags:
+        - merchants
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+            description: Opaque cursor from the previous page
+          required: false
+          description: Opaque cursor from the previous page
+          name: cursor
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            payment:
+                              $ref: "#/components/schemas/PaymentAttempt"
+                            settlement:
+                              allOf:
+                                - $ref: "#/components/schemas/MerchantSettlement"
+                                - type:
+                                    - object
+                                    - "null"
+                          required:
+                            - payment
+                            - settlement
+                      nextCursor:
+                        type:
+                          - string
+                          - "null"
+                    required:
+                      - items
+                      - nextCursor
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+webhooks: {}

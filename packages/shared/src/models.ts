@@ -1,82 +1,189 @@
-import type {
+import { z } from 'zod';
+import {
   AccountStatus, ConsentStatus, CustomerAck, EntrySource, LedgerEntryDirection, LedgerEntryStatus, LedgerEntryType,
   LenderDecision, OfferStatus, PaymentStatus, Role, SettlementStatus, ShortlistBand,
 } from './enums';
-import type { Paise } from './money';
+import { Id, IsoDateTime, PaiseAmount, PaiseOrZero, Phone, ClientTxnId } from './primitives';
 
-// API-facing shapes. Dates are ISO strings. Amounts are integer paise.
-export type User = { id: string; phone: string; role: Role; name: string };
-export type Merchant = { id: string; userId: string; shopName: string; city: string; qrCode: string };
-export type Customer = { id: string; phone: string; name: string };
-export type MerchantCustomer = { id: string; merchantId: string; customerId: string; displayName: string; outstandingPaise: Paise };
+// API-facing response shapes. Types are inferred from these schemas, never written by hand.
+// Fields that are NULL in the database are `.nullable()` (sent as null), not optional.
 
-export type LedgerEntry = {
-  id: string;
-  merchantCustomerId: string;
-  clientTxnId: string;
-  type: LedgerEntryType;
-  amountPaise: Paise;
-  direction?: LedgerEntryDirection;
-  status: LedgerEntryStatus;
-  customerAck: CustomerAck;
-  source: EntrySource;
-  transcript?: string;
-  reversesEntryId?: string;
-  createdAt: string;
-  confirmedAt?: string;
-};
+export const UserSchema = z.object({ id: Id, phone: Phone, role: z.nativeEnum(Role), name: z.string() });
+export type User = z.infer<typeof UserSchema>;
 
-export type VoiceExtraction = {
-  transcript: string;
-  language: string;
-  customerName: string | null;
-  amountPaise: Paise | null;
-  type: LedgerEntryType | null;
-  confidence: number; // 0..1, below 0.7 the UI forces manual review
-};
+export const MerchantSchema = z.object({
+  id: Id,
+  userId: Id,
+  shopName: z.string(),
+  city: z.string(),
+  qrCode: z.string().describe('Simulated UPI QR payload'),
+});
+export type Merchant = z.infer<typeof MerchantSchema>;
 
-export type ShortlistReason = { code: string; text: string };
-export type CreditAssessment = {
-  id: string;
-  merchantCustomerId: string;
-  band: ShortlistBand;
-  score: number; // 0..100, explainable rules, no protected attributes
-  reasons: ShortlistReason[];
-  modelVersion: string;
-  createdAt: string;
-};
+export const CustomerSchema = z.object({ id: Id, phone: Phone, name: z.string() });
+export type Customer = z.infer<typeof CustomerSchema>;
 
-export type ConsentRecord = {
-  id: string; customerId: string; purpose: 'LENDER_DATA_SHARE'; status: ConsentStatus;
-  scope: string[]; grantedAt: string; revokedAt?: string;
-};
+export const MerchantCustomerSchema = z.object({
+  id: Id,
+  merchantId: Id,
+  customerId: Id,
+  displayName: z.string().describe('Name the shopkeeper uses, e.g. "Sunita didi"'),
+  customerName: z.string(),
+  customerPhone: Phone,
+  outstandingPaise: PaiseOrZero,
+  lastEntryAt: IsoDateTime.nullable(),
+});
+export type MerchantCustomer = z.infer<typeof MerchantCustomerSchema>;
 
-export type LenderAssessment = {
-  id: string; customerId: string; consentId: string; decision: LenderDecision;
-  limitPaise: Paise; reasons: string[]; createdAt: string;
-};
+export const LedgerEntrySchema = z.object({
+  id: Id,
+  merchantCustomerId: Id,
+  clientTxnId: ClientTxnId,
+  type: z.nativeEnum(LedgerEntryType),
+  amountPaise: PaiseAmount,
+  direction: z.nativeEnum(LedgerEntryDirection).nullable().describe('Set only on ADJUSTMENT entries'),
+  status: z.nativeEnum(LedgerEntryStatus),
+  customerAck: z.nativeEnum(CustomerAck),
+  source: z.nativeEnum(EntrySource),
+  transcript: z.string().nullable(),
+  reversesEntryId: Id.nullable(),
+  createdAt: IsoDateTime,
+  confirmedAt: IsoDateTime.nullable(),
+});
+export type LedgerEntry = z.infer<typeof LedgerEntrySchema>;
 
-export type KFS = {
-  lender: string; limitPaise: Paise; interestFreeDays: number; annualRatePct: string;
-  lateFeePaise: Paise; processingFeePaise: Paise; grievanceContact: string; version: string;
-};
+export const RepaymentAllocationSchema = z.object({
+  udhaarEntryId: Id,
+  amountPaise: PaiseAmount,
+});
+export type RepaymentAllocation = z.infer<typeof RepaymentAllocationSchema>;
 
-export type CreditOffer = {
-  id: string; customerId: string; lenderAssessmentId: string; status: OfferStatus;
-  limitPaise: Paise; expiresAt: string; kfs: KFS;
-};
+export const VoiceCandidateSchema = z.object({
+  merchantCustomerId: Id,
+  displayName: z.string(),
+  score: z.number().min(0).max(1),
+});
+export type VoiceCandidate = z.infer<typeof VoiceCandidateSchema>;
 
-export type PostpaidAccount = {
-  id: string; customerId: string; status: AccountStatus;
-  limitPaise: Paise; availablePaise: Paise; outstandingPaise: Paise; dueDate?: string;
-};
+export const VoiceExtractionSchema = z.object({
+  transcript: z.string(),
+  language: z.string().describe('BCP-47 code, e.g. hi-IN, kn-IN'),
+  customerName: z.string().nullable(),
+  candidates: z.array(VoiceCandidateSchema).describe('Existing khatas that match the spoken name; empty if none'),
+  amountPaise: PaiseAmount.nullable(),
+  type: z.nativeEnum(LedgerEntryType).nullable(),
+  confidence: z.number().min(0).max(1).describe('Below 0.7 the app forces manual review'),
+});
+export type VoiceExtraction = z.infer<typeof VoiceExtractionSchema>;
 
-export type PaymentAttempt = {
-  id: string; accountId: string; merchantId: string; clientTxnId: string;
-  amountPaise: Paise; status: PaymentStatus; failureReason?: string; createdAt: string;
-};
+export const ShortlistReasonSchema = z.object({ code: z.string(), text: z.string() });
+export type ShortlistReason = z.infer<typeof ShortlistReasonSchema>;
 
-export type MerchantSettlement = {
-  id: string; paymentAttemptId: string; merchantId: string; amountPaise: Paise;
-  status: SettlementStatus; settledAt?: string;
-};
+export const CreditAssessmentSchema = z.object({
+  id: Id,
+  merchantCustomerId: Id,
+  band: z.nativeEnum(ShortlistBand),
+  score: z.number().int().min(0).max(100).describe('Explainable rules only; no protected attributes'),
+  reasons: z.array(ShortlistReasonSchema),
+  modelVersion: z.string(),
+  createdAt: IsoDateTime,
+});
+export type CreditAssessment = z.infer<typeof CreditAssessmentSchema>;
+
+export const ConsentScope = {
+  KHATA_SUMMARY: 'KHATA_SUMMARY',
+  REPAYMENT_HISTORY: 'REPAYMENT_HISTORY',
+  UPI_HISTORY: 'UPI_HISTORY',
+} as const;
+export type ConsentScope = (typeof ConsentScope)[keyof typeof ConsentScope];
+
+export const ConsentRecordSchema = z.object({
+  id: Id,
+  customerId: Id,
+  purpose: z.literal('LENDER_DATA_SHARE'),
+  status: z.nativeEnum(ConsentStatus),
+  scope: z.array(z.nativeEnum(ConsentScope)),
+  grantedAt: IsoDateTime,
+  revokedAt: IsoDateTime.nullable(),
+});
+export type ConsentRecord = z.infer<typeof ConsentRecordSchema>;
+
+export const LenderAssessmentSchema = z.object({
+  id: Id,
+  customerId: Id,
+  consentId: Id,
+  decision: z.nativeEnum(LenderDecision),
+  limitPaise: PaiseOrZero.describe('0 when DECLINED or REFER'),
+  reasons: z.array(z.string()),
+  simulated: z.literal(true).describe('Always true: no real lender is called'),
+  createdAt: IsoDateTime,
+});
+export type LenderAssessment = z.infer<typeof LenderAssessmentSchema>;
+
+export const KFSSchema = z.object({
+  lender: z.string(),
+  limitPaise: PaiseAmount,
+  interestFreeDays: z.number().int().min(0),
+  annualRatePct: z.string().regex(/^\d+(\.\d{1,2})?$/).describe('Decimal string, e.g. "24.00"'),
+  lateFeePaise: PaiseOrZero,
+  processingFeePaise: PaiseOrZero,
+  grievanceContact: z.string(),
+  version: z.string(),
+});
+export type KFS = z.infer<typeof KFSSchema>;
+
+export const CreditOfferSchema = z.object({
+  id: Id,
+  customerId: Id,
+  lenderAssessmentId: Id,
+  status: z.nativeEnum(OfferStatus),
+  limitPaise: PaiseAmount,
+  expiresAt: IsoDateTime,
+  acceptedAt: IsoDateTime.nullable(),
+  kfs: KFSSchema,
+});
+export type CreditOffer = z.infer<typeof CreditOfferSchema>;
+
+export const PostpaidAccountSchema = z.object({
+  id: Id,
+  customerId: Id,
+  status: z.nativeEnum(AccountStatus),
+  limitPaise: PaiseAmount,
+  availablePaise: PaiseOrZero,
+  outstandingPaise: PaiseOrZero,
+  dueDate: IsoDateTime.nullable(),
+});
+export type PostpaidAccount = z.infer<typeof PostpaidAccountSchema>;
+
+export const PostpaidRepaymentSchema = z.object({
+  id: Id,
+  accountId: Id,
+  clientTxnId: ClientTxnId,
+  amountPaise: PaiseAmount,
+  createdAt: IsoDateTime,
+});
+export type PostpaidRepayment = z.infer<typeof PostpaidRepaymentSchema>;
+
+export const PaymentAttemptSchema = z.object({
+  id: Id,
+  accountId: Id,
+  merchantId: Id,
+  merchantShopName: z.string(),
+  clientTxnId: ClientTxnId,
+  amountPaise: PaiseAmount,
+  status: z.nativeEnum(PaymentStatus),
+  failureReason: z.string().nullable(),
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type PaymentAttempt = z.infer<typeof PaymentAttemptSchema>;
+
+export const MerchantSettlementSchema = z.object({
+  id: Id,
+  paymentAttemptId: Id,
+  merchantId: Id,
+  amountPaise: PaiseAmount,
+  status: z.nativeEnum(SettlementStatus),
+  settledAt: IsoDateTime.nullable(),
+});
+export type MerchantSettlement = z.infer<typeof MerchantSettlementSchema>;
