@@ -30,6 +30,14 @@ type SeedProfile = {
   /** Recent udhaar left open so every profile shows a live balance. */
   openTail: { daysAgo: number; amountPaise: number }[];
   hasLogin?: boolean;
+  /** Confirmed udhaar the customer disputed (still counts in the balance, not as repayment evidence). */
+  disputedUdhaar?: { daysAgo: number; amountPaise: number }[];
+  /** Confirmed repayment the customer disputed (allocated FIFO, not repayment evidence). */
+  disputedRepayment?: { daysAgo: number; amountPaise: number }[];
+  /** Unconfirmed voice draft; never counts in cached balances. */
+  pendingDraft?: { daysAgo: number; amountPaise: number };
+  /** Wrong udhaar later reversed: original REVERSED + linked ADJUSTMENT counter, net zero balance. */
+  reversedEntry?: { daysAgo: number; amountPaise: number };
 };
 
 /**
@@ -70,6 +78,7 @@ export const DEMO_PROFILES: readonly SeedProfile[] = [
     partialChance: 0,
     partialFraction: 1,
     openTail: [{ daysAgo: 2, amountPaise: 19_500 }],
+    reversedEntry: { daysAgo: 10, amountPaise: 25_000 },
   },
   {
     key: 'lakshmi',
@@ -134,6 +143,7 @@ export const DEMO_PROFILES: readonly SeedProfile[] = [
     partialChance: 0.35,
     partialFraction: 0.6,
     openTail: [{ daysAgo: 5, amountPaise: 38_000 }],
+    disputedUdhaar: [{ daysAgo: 2, amountPaise: 16_000 }],
   },
   {
     key: 'anitha',
@@ -150,6 +160,7 @@ export const DEMO_PROFILES: readonly SeedProfile[] = [
     partialChance: 0.5,
     partialFraction: 0.5,
     openTail: [{ daysAgo: 6, amountPaise: 31_000 }],
+    disputedRepayment: [{ daysAgo: 1, amountPaise: 8_000 }],
   },
   {
     key: 'manjunath',
@@ -214,6 +225,7 @@ export const DEMO_PROFILES: readonly SeedProfile[] = [
     partialChance: 0,
     partialFraction: 1,
     openTail: [{ daysAgo: 2, amountPaise: 12_000 }],
+    pendingDraft: { daysAgo: 1, amountPaise: 7_500 },
   },
   {
     key: 'imran',
@@ -241,24 +253,42 @@ export type SeedSummary = {
   entryCount: number;
   repaymentCount: number;
   allocationCount: number;
+  draftCount: number;
+  disputedCount: number;
+  reversedCount: number;
+  adjustmentCount: number;
   demoCustomer: { customerId: string; userId: string; phone: string; name: string };
 };
 
 type PlannedAllocation = { udhaarTxnId: string; amountPaise: number };
+type EntryStatus = 'PENDING_CONFIRMATION' | 'CONFIRMED' | 'REVERSED';
+type EntryAck = 'PENDING' | 'ACKNOWLEDGED' | 'DISPUTED';
+type EntryDirection = 'INCREASE' | 'DECREASE';
 
 type PlannedEntry = {
   clientTxnId: string;
-  type: 'UDHAAR' | 'REPAYMENT';
+  type: 'UDHAAR' | 'REPAYMENT' | 'ADJUSTMENT';
   amountPaise: number;
+  direction?: EntryDirection;
+  status: EntryStatus;
+  customerAck: EntryAck;
   createdAt: Date;
   source: 'VOICE' | 'MANUAL';
   transcript: string;
+  reversesTxnId?: string;
   allocations: PlannedAllocation[];
 };
 
 type RawEvent =
-  | { kind: 'UDHAAR'; daysAgo: number; amountPaise: number; tie: number }
-  | { kind: 'REPAYMENT'; daysAgo: number; partial: boolean; tie: number };
+  | { kind: 'UDHAAR'; daysAgo: number; amountPaise: number; tie: number; ack?: 'DISPUTED' }
+  | {
+      kind: 'REPAYMENT';
+      daysAgo: number;
+      partial: boolean;
+      tie: number;
+      fixedAmountPaise?: number;
+      ack?: 'DISPUTED';
+    };
 
 function hashString(input: string): number {
   let h = 2166136261 >>> 0;
@@ -324,6 +354,25 @@ function buildEntries(profile: SeedProfile, now: Date): PlannedEntry[] {
   for (const tail of profile.openTail) {
     rawEvents.push({ kind: 'UDHAAR', daysAgo: tail.daysAgo, amountPaise: tail.amountPaise, tie: tie++ });
   }
+  for (const extra of profile.disputedUdhaar ?? []) {
+    rawEvents.push({
+      kind: 'UDHAAR',
+      daysAgo: extra.daysAgo,
+      amountPaise: extra.amountPaise,
+      tie: tie++,
+      ack: 'DISPUTED',
+    });
+  }
+  for (const extra of profile.disputedRepayment ?? []) {
+    rawEvents.push({
+      kind: 'REPAYMENT',
+      daysAgo: extra.daysAgo,
+      partial: false,
+      fixedAmountPaise: extra.amountPaise,
+      tie: tie++,
+      ack: 'DISPUTED',
+    });
+  }
 
   // Oldest first, deterministic tie-break; then assign each day's time slots in order.
   rawEvents.sort((a, b) => b.daysAgo - a.daysAgo || a.tie - b.tie);
@@ -346,6 +395,8 @@ function buildEntries(profile: SeedProfile, now: Date): PlannedEntry[] {
         clientTxnId,
         type: 'UDHAAR',
         amountPaise: event.amountPaise,
+        status: 'CONFIRMED',
+        customerAck: event.ack ?? 'ACKNOWLEDGED',
         createdAt,
         source: 'VOICE',
         transcript: `${profile.displayName}, ${formatINR(event.amountPaise)} udhaar`,
@@ -355,9 +406,19 @@ function buildEntries(profile: SeedProfile, now: Date): PlannedEntry[] {
     }
 
     const totalOpen = open.reduce((sum, row) => sum + row.remainingPaise, 0);
-    if (totalOpen <= 0) continue;
+    if (totalOpen <= 0) {
+      if (event.fixedAmountPaise !== undefined) {
+        throw new Error(`Seed disputed repayment has no open udhaar to pay for ${profile.key}`);
+      }
+      continue;
+    }
     let amountPaise = totalOpen;
-    if (event.partial) {
+    if (event.fixedAmountPaise !== undefined) {
+      if (event.fixedAmountPaise > totalOpen) {
+        throw new Error(`Seed disputed repayment exceeds open tab for ${profile.key}`);
+      }
+      amountPaise = event.fixedAmountPaise;
+    } else if (event.partial) {
       const partial = roundTo10Rupees(totalOpen * profile.partialFraction);
       amountPaise = partial >= totalOpen ? totalOpen : partial;
     }
@@ -381,6 +442,8 @@ function buildEntries(profile: SeedProfile, now: Date): PlannedEntry[] {
       clientTxnId: `seed-${profile.key}-r-${txnSuffix(repaymentSeq)}`,
       type: 'REPAYMENT',
       amountPaise,
+      status: 'CONFIRMED',
+      customerAck: event.ack ?? 'ACKNOWLEDGED',
       createdAt,
       source,
       transcript:
@@ -391,12 +454,58 @@ function buildEntries(profile: SeedProfile, now: Date): PlannedEntry[] {
     });
   }
 
+  if (profile.pendingDraft) {
+    const draft = profile.pendingDraft;
+    entries.push({
+      clientTxnId: `seed-${profile.key}-draft-001`,
+      type: 'UDHAAR',
+      amountPaise: draft.amountPaise,
+      status: 'PENDING_CONFIRMATION',
+      customerAck: 'PENDING',
+      createdAt: dateFor(draft.daysAgo, 4, now),
+      source: 'VOICE',
+      transcript: `${profile.displayName}, ${formatINR(draft.amountPaise)} udhaar (draft)`,
+      allocations: [],
+    });
+  }
+
+  if (profile.reversedEntry) {
+    const reversed = profile.reversedEntry;
+    const originalTxnId = `seed-${profile.key}-rev-001`;
+    entries.push({
+      clientTxnId: originalTxnId,
+      type: 'UDHAAR',
+      amountPaise: reversed.amountPaise,
+      status: 'REVERSED',
+      customerAck: 'ACKNOWLEDGED',
+      createdAt: dateFor(reversed.daysAgo, 4, now),
+      source: 'VOICE',
+      transcript: `${profile.displayName}, ${formatINR(reversed.amountPaise)} udhaar (duplicate entry)`,
+      allocations: [],
+    });
+    entries.push({
+      clientTxnId: `seed-${profile.key}-adj-001`,
+      type: 'ADJUSTMENT',
+      amountPaise: reversed.amountPaise,
+      direction: 'DECREASE',
+      status: 'CONFIRMED',
+      customerAck: 'ACKNOWLEDGED',
+      createdAt: dateFor(reversed.daysAgo, 5, now),
+      source: 'MANUAL',
+      transcript: `Reversal of duplicate udhaar: ${formatINR(reversed.amountPaise)}`,
+      reversesTxnId: originalTxnId,
+      allocations: [],
+    });
+  }
+
   return entries;
 }
 
 /**
  * Seeds the demo deterministically with upserts, so it is safe on an empty DB and on a DB
  * where the seed already ran. Cached balances are recomputed from the stored ledger rows.
+ * Dates are relative to `now` so the demo always looks fresh; re-running shifts createdAt/confirmedAt,
+ * so tests must not snapshot exact dates.
  * TODO(#5/#6): route these writes through the ledger service functions once they exist.
  */
 export async function seedDemoData(client: PrismaClient, options: { now?: Date } = {}): Promise<SeedSummary> {
@@ -424,6 +533,10 @@ export async function seedDemoData(client: PrismaClient, options: { now?: Date }
       let entryCount = 0;
       let repaymentCount = 0;
       let allocationCount = 0;
+      let draftCount = 0;
+      let disputedCount = 0;
+      let reversedCount = 0;
+      let adjustmentCount = 0;
       let demoCustomer: SeedSummary['demoCustomer'] | undefined;
 
       for (const { profile, entries } of plans) {
@@ -458,15 +571,21 @@ export async function seedDemoData(client: PrismaClient, options: { now?: Date }
         const plannedTxnIds = entries.map((entry) => entry.clientTxnId);
         const entryIdByTxn = new Map<string, string>();
         for (const entry of entries) {
+          const reversesEntryId = entry.reversesTxnId ? entryIdByTxn.get(entry.reversesTxnId) : null;
+          if (entry.reversesTxnId && !reversesEntryId) {
+            throw new Error(`Seed reversal ${entry.clientTxnId} references a missing original entry`);
+          }
           const fields = {
             type: entry.type,
             amountPaise: entry.amountPaise,
-            status: 'CONFIRMED' as const,
-            customerAck: 'ACKNOWLEDGED' as const,
+            direction: entry.direction ?? null,
+            status: entry.status,
+            customerAck: entry.customerAck,
             source: entry.source,
             transcript: entry.transcript,
+            reversesEntryId,
             createdByUserId: merchantUser.id,
-            confirmedAt: entry.createdAt,
+            confirmedAt: entry.status === 'PENDING_CONFIRMATION' ? null : entry.createdAt,
             createdAt: entry.createdAt,
           };
           const row = await tx.ledgerEntry.upsert({
@@ -479,6 +598,10 @@ export async function seedDemoData(client: PrismaClient, options: { now?: Date }
           entryIdByTxn.set(entry.clientTxnId, row.id);
           entryCount += 1;
           if (entry.type === 'REPAYMENT') repaymentCount += 1;
+          if (entry.status === 'PENDING_CONFIRMATION') draftCount += 1;
+          if (entry.customerAck === 'DISPUTED') disputedCount += 1;
+          if (entry.status === 'REVERSED') reversedCount += 1;
+          if (entry.type === 'ADJUSTMENT') adjustmentCount += 1;
         }
 
         for (const entry of entries) {
@@ -519,15 +642,18 @@ export async function seedDemoData(client: PrismaClient, options: { now?: Date }
         }
 
         // Cache is derived from rows in the DB, never from the generator's assumptions.
-        const confirmed = await tx.ledgerEntry.findMany({
-          where: { merchantCustomerId: khata.id, status: 'CONFIRMED' },
-          select: { type: true, amountPaise: true },
+        // Only PENDING_CONFIRMATION never counts: a REVERSED original stays in the sum and its
+        // linked ADJUSTMENT counter cancels it. ADJUSTMENT.direction gives the sign.
+        const posted = await tx.ledgerEntry.findMany({
+          where: { merchantCustomerId: khata.id, status: { in: ['CONFIRMED', 'REVERSED'] } },
+          select: { type: true, amountPaise: true, direction: true },
         });
-        const outstandingPaise = confirmed.reduce((sum, entry) => {
+        const outstandingPaise = posted.reduce((sum, entry) => {
           if (entry.type === 'UDHAAR') return sum + entry.amountPaise;
           if (entry.type === 'REPAYMENT') return sum - entry.amountPaise;
-          // ADJUSTMENT sign semantics belong to the ledger module (#5); the seed creates none.
-          return sum;
+          if (entry.direction === 'INCREASE') return sum + entry.amountPaise;
+          if (entry.direction === 'DECREASE') return sum - entry.amountPaise;
+          throw new Error(`ADJUSTMENT entry in khata ${khata.id} is missing a direction`);
         }, 0);
         if (outstandingPaise < 0) {
           throw new Error(`Seed would leave khata ${khata.id} with a negative outstanding balance`);
@@ -545,6 +671,10 @@ export async function seedDemoData(client: PrismaClient, options: { now?: Date }
         entryCount,
         repaymentCount,
         allocationCount,
+        draftCount,
+        disputedCount,
+        reversedCount,
+        adjustmentCount,
         demoCustomer,
       };
     },

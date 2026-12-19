@@ -2,7 +2,7 @@
 // Balances: cached columns (outstandingPaise, availablePaise) change ONLY inside the same
 // transaction that writes the ledger/payment row, under a row lock or conditional update.
 // The ledger rows are the source of truth; GET /admin/consistency recomputes and compares.
-// Extra DB CHECK constraints (amount > 0, available >= 0) are added in the first migration SQL.
+// Extra DB CHECK constraints (money amounts, balances, limits, ADJUSTMENT direction) live in migration SQL.
 
 generator client {
   provider = "prisma-client-js"
@@ -23,6 +23,13 @@ enum LedgerEntryType {
   UDHAAR
   REPAYMENT
   ADJUSTMENT
+}
+
+// ADJUSTMENT rows carry their effect explicitly because amountPaise stays strictly positive.
+// UDHAAR always increases the tab; REPAYMENT always decreases it.
+enum LedgerEntryDirection {
+  INCREASE
+  DECREASE
 }
 
 enum LedgerEntryStatus {
@@ -160,6 +167,7 @@ model LedgerEntry {
   clientTxnId            String // generated on device, dedupes offline retries
   type                   LedgerEntryType
   amountPaise            Int
+  direction              LedgerEntryDirection? // required for ADJUSTMENT, null for UDHAAR/REPAYMENT
   status                 LedgerEntryStatus     @default(PENDING_CONFIRMATION)
   customerAck            CustomerAck           @default(PENDING)
   source                 EntrySource
