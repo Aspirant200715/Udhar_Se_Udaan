@@ -88,6 +88,69 @@ export class SarvamSttProvider implements SttProvider {
   }
 }
 
+type GnaniResponse = {
+  success?: unknown;
+  transcript?: unknown;
+  detected_language_code?: unknown;
+};
+
+/**
+ * Gnani Vachana STT (Prisma v3.0), REST, clips up to 30 s. `format=transcribe` writes numbers and
+ * money as digits ("₹340"), which the ledger extractor needs. With a language hint we also allow
+ * en-IN, since shopkeepers mix English into Hindi and Kannada; without one, Gnani detects it.
+ */
+export class GnaniSttProvider implements SttProvider {
+  constructor(
+    private readonly apiKey: string,
+    private readonly timeoutMs = 15_000,
+    private readonly request: typeof fetch = fetch,
+  ) {}
+
+  async transcribe(audio: Buffer, mimeType: string, languageHint?: SupportedLanguage): Promise<Transcription> {
+    const form = new FormData();
+    // Gnani detects the format from the file extension; mp4 audio from phones is an m4a container.
+    form.set('audio_file', new Blob([Uint8Array.from(audio)], { type: mimeType }), gnaniFileName(mimeType));
+    form.set('model', 'prisma-v3.0');
+    form.set('format', 'transcribe');
+    form.set('language_code', !languageHint ? 'indic-auto' : languageHint === 'en-IN' ? 'en-IN' : `${languageHint},en-IN`);
+
+    let response: Response;
+    try {
+      response = await this.request('https://api.vachana.ai/stt/v3', {
+        method: 'POST',
+        headers: { 'X-API-Key-ID': this.apiKey },
+        body: form,
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (error) {
+      throw new SttProviderError('Speech transcription request failed', { cause: error });
+    }
+    if (!response.ok) throw new SttProviderError(`Speech provider returned HTTP ${response.status}`);
+
+    let result: GnaniResponse;
+    try {
+      result = await response.json() as GnaniResponse;
+    } catch (error) {
+      throw new SttProviderError('Speech provider returned an invalid response', { cause: error });
+    }
+    if (result.success !== true || typeof result.transcript !== 'string' || !result.transcript.trim()) {
+      throw new SttProviderError('Speech provider returned no transcript');
+    }
+    const transcript = result.transcript.trim();
+    const language = supportedLanguage(result.detected_language_code) ?? languageHint ?? detectLanguage(transcript);
+    return { transcript, language };
+  }
+}
+
+function gnaniFileName(mimeType: string): string {
+  switch (mimeType) {
+    case 'audio/wav': return 'audio.wav';
+    case 'audio/aac': return 'audio.aac';
+    case 'audio/webm': return 'audio.webm'; // not in Gnani's list: it answers 400, shown as voice unavailable
+    default: return 'audio.m4a'; // audio/m4a and audio/mp4
+  }
+}
+
 function supportedLanguage(value: unknown): SupportedLanguage | null {
   return value === 'hi-IN' || value === 'kn-IN' || value === 'en-IN' ? value : null;
 }
