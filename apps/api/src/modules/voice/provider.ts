@@ -20,6 +20,14 @@ export class SttProviderError extends Error {
   }
 }
 
+/** The provider answered but heard no speech (silence, or the phone too far away). */
+export class NoSpeechError extends SttProviderError {
+  constructor() {
+    super('Speech provider returned no transcript');
+    this.name = 'NoSpeechError';
+  }
+}
+
 export function detectLanguage(text: string): SupportedLanguage {
   if (/[\u0c80-\u0cff]/u.test(text)) return 'kn-IN';
   if (/[\u0900-\u097f]/u.test(text)) return 'hi-IN';
@@ -80,9 +88,8 @@ export class SarvamSttProvider implements SttProvider {
     } catch (error) {
       throw new SttProviderError('Speech provider returned an invalid response', { cause: error });
     }
-    if (typeof result.transcript !== 'string' || !result.transcript.trim()) {
-      throw new SttProviderError('Speech provider returned no transcript');
-    }
+    if (typeof result.transcript !== 'string') throw new SttProviderError('Speech provider returned an invalid response');
+    if (!result.transcript.trim()) throw new NoSpeechError();
     const language = supportedLanguage(result.language_code);
     return { transcript: result.transcript.trim(), language: language ?? languageHint ?? null };
   }
@@ -133,9 +140,10 @@ export class GnaniSttProvider implements SttProvider {
     } catch (error) {
       throw new SttProviderError('Speech provider returned an invalid response', { cause: error });
     }
-    if (result.success !== true || typeof result.transcript !== 'string' || !result.transcript.trim()) {
-      throw new SttProviderError('Speech provider returned no transcript');
+    if (result.success !== true || typeof result.transcript !== 'string') {
+      throw new SttProviderError('Speech provider returned an invalid response');
     }
+    if (!result.transcript.trim()) throw new NoSpeechError();
     const transcript = result.transcript.trim();
     const language = supportedLanguage(result.detected_language_code) ?? languageHint ?? detectLanguage(transcript);
     return { transcript, language };

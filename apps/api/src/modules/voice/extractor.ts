@@ -1,3 +1,4 @@
+import { foldVowels, romanize } from './romanize';
 import { toPaise, type VoiceExtraction, type VoiceCandidate, LedgerEntryType } from '@udaan/shared';
 import type { SupportedLanguage } from './provider';
 
@@ -44,7 +45,7 @@ const connectors = new Set(['and', 'और', 'ಮತ್ತು']);
 const amountUnits = new Set(['rupee', 'rupees', 'rs', 'रुपया', 'रुपये', 'रुपए', 'ರೂಪಾಯಿ', 'ರೂಪಾಯಿಗಳು']);
 const paiseUnits = new Set(['paise', 'paisa', 'पैसा', 'पैसे', 'ಪೈಸೆ']);
 const honorifics = new Set([
-  'didi', 'di', 'akka', 'akkaa', 'bhai', 'uncle', 'aunty',
+  'didi', 'di', 'akka', 'akkaa', 'bhai', 'uncle', 'aunty', 'ji', 'amma', 'anna', 'bhaiya',
   'दीदी', 'दी', 'अक्का', 'भाई', 'ಜಿ', 'ಅಕ್ಕ', 'ಅಣ್ಣ', 'ಅಣ್ಣನಿಗೆ',
 ]);
 const stopWords = new Set([
@@ -221,7 +222,7 @@ function extractName(text: string, spans: Span[]): string | null {
 }
 
 function normalizeName(name: string): string {
-  return name.toLocaleLowerCase('en-IN')
+  return foldVowels(romanize(name).toLocaleLowerCase('en-IN'))
     .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
     .split(/\s+/u)
     .filter((token) => token && !honorifics.has(normalizeToken(token)))

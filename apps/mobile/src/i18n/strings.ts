@@ -316,6 +316,7 @@ export const HI: Record<string, string> = {
   'This recording is too large to upload. Try a shorter recording or enter it manually.': 'यह रिकॉर्डिंग बहुत बड़ी है। छोटी रिकॉर्डिंग करें या हाथ से लिखें।',
   'Could not load or sync saved entries. They remain on this device; try again.': 'सेव की गई एंट्री लोड या सिंक नहीं हुईं। वे इस फ़ोन में सुरक्षित हैं; फिर कोशिश करें।',
   'Could not open saved entries on this device.': 'इस फ़ोन में सेव की गई एंट्री नहीं खुलीं।',
+  "We couldn't hear anything. Hold the button and speak clearly, or enter it by hand.": 'कुछ सुनाई नहीं दिया। बटन दबाकर साफ़ बोलें, या हाथ से लिखें।',
 };
 
 export const KN: Record<string, string> = {
@@ -633,4 +634,5 @@ export const KN: Record<string, string> = {
   'This recording is too large to upload. Try a shorter recording or enter it manually.': 'ಈ ರೆಕಾರ್ಡಿಂಗ್ ತುಂಬಾ ದೊಡ್ಡದು. ಚಿಕ್ಕ ರೆಕಾರ್ಡಿಂಗ್ ಮಾಡಿ ಅಥವಾ ಕೈಯಿಂದ ನಮೂದಿಸಿ.',
   'Could not load or sync saved entries. They remain on this device; try again.': 'ಉಳಿಸಿದ ನಮೂದುಗಳು ಲೋಡ್ ಅಥವಾ ಸಿಂಕ್ ಆಗಲಿಲ್ಲ. ಅವು ಈ ಫೋನ್‌ನಲ್ಲಿ ಸುರಕ್ಷಿತ; ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
   'Could not open saved entries on this device.': 'ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಸಿದ ನಮೂದುಗಳು ತೆರೆಯಲಿಲ್ಲ.',
+  "We couldn't hear anything. Hold the button and speak clearly, or enter it by hand.": 'ಏನೂ ಕೇಳಿಸಲಿಲ್ಲ. ಬಟನ್ ಒತ್ತಿ ಸ್ಪಷ್ಟವಾಗಿ ಮಾತನಾಡಿ, ಅಥವಾ ಕೈಯಿಂದ ನಮೂದಿಸಿ.',
 };

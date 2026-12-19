@@ -2,3 +2,5 @@
 process.env.NODE_ENV ??= 'test';
 process.env.JWT_SECRET ??= 'test-secret-at-least-16-chars';
 process.env.LOG_LEVEL ??= 'silent';
+// Tests never call a paid speech provider, whatever the local .env says.
+process.env.STT_PROVIDER = 'mock';
