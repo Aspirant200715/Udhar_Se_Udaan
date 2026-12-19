@@ -19,9 +19,11 @@ import {
 } from 'expo-audio';
 import { File } from 'expo-file-system';
 import * as Speech from 'expo-speech';
+import * as Network from 'expo-network';
 import {
   EntrySource,
   LedgerEntryType,
+  SyncState,
   type LedgerEntry,
   type MerchantCustomer,
   type VoiceExtraction,
@@ -30,6 +32,10 @@ import { api, newClientTxnId } from '../../api/client';
 import { colors } from '../../ui/theme';
 import { formatDate, formatRupees, parseRupeesToPaise } from './format';
 import { VoiceReviewForm } from './VoiceReviewForm';
+import { useAuth } from '../../auth/AuthContext';
+import { offlineSqliteStore } from '../../offline/sqlite-store';
+import { retryDelayMs, syncPendingOperations } from '../../offline/queue';
+import type { LocalCustomer, OfflineOperation } from '../../offline/types';
 
 type Tab = 'Speak' | 'Khata' | 'Credit' | 'Profile';
 type Language = 'hi-IN' | 'kn-IN' | 'en-IN';
@@ -60,6 +66,8 @@ const LANGUAGES: Array<{ code: Language; label: string; hindi: string }> = [
 ];
 
 export default function MerchantHome() {
+  const auth = useAuth();
+  const merchantId = auth.status === 'signedIn' ? auth.session.user.id : '';
   const [tab, setTab] = useState<Tab>('Speak');
   const [language, setLanguage] = useState<Language>('hi-IN');
   const [summary, setSummary] = useState<MerchantSummary | null>(null);
@@ -91,8 +99,53 @@ export default function MerchantHome() {
   const [newCustomerDisplayName, setNewCustomerDisplayName] = useState('');
   const [newCustomerPhone, setNewCustomerPhone] = useState('');
   const [repaymentText, setRepaymentText] = useState('');
+  const [networkConnected, setNetworkConnected] = useState<boolean | null>(null);
+  const [localCustomers, setLocalCustomers] = useState<LocalCustomer[]>([]);
+  const [offlineOperations, setOfflineOperations] = useState<OfflineOperation[]>([]);
+  const [queueBusy, setQueueBusy] = useState(false);
+  const queueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queueRunning = useRef(false);
+  const offlineOperationsRef = useRef(offlineOperations);
+  const refreshDashboardRef = useRef<() => Promise<void>>(async () => undefined);
+  offlineOperationsRef.current = offlineOperations;
 
-  const refreshDashboard = useCallback(async () => {
+  const refreshOfflineState = useCallback(async () => {
+    if (!merchantId) return;
+    const [local, operations] = await Promise.all([
+      offlineSqliteStore.listLocalCustomers(merchantId),
+      offlineSqliteStore.listOperations(merchantId),
+    ]);
+    setLocalCustomers(local);
+    setOfflineOperations(operations);
+  }, [merchantId]);
+
+  const syncQueue = useCallback(async () => {
+    if (!merchantId || queueRunning.current || networkConnected === false) return;
+    queueRunning.current = true;
+    setQueueBusy(true);
+    try {
+      const result = await syncPendingOperations(merchantId);
+      await refreshOfflineState();
+      if (result.syncedCount > 0) {
+        await refreshDashboardRef.current();
+        const syncedEntry = offlineOperationsRef.current.find((operation) =>
+          operation.state === SyncState.PENDING && operation.kind !== 'CUSTOMER',
+        );
+        if (syncedEntry) {
+          announce(`${syncedEntry.kind === 'REPAYMENT' ? 'Repayment' : 'Udhaar'} for ${syncedEntry.customerName} synced`);
+        }
+      }
+      if (result.nextAttemptAt !== null) {
+        if (queueTimer.current) clearTimeout(queueTimer.current);
+        queueTimer.current = setTimeout(() => { void syncQueue(); }, Math.max(0, result.nextAttemptAt - Date.now()));
+      }
+    } finally {
+      queueRunning.current = false;
+      setQueueBusy(false);
+    }
+  }, [merchantId, networkConnected, refreshOfflineState]);
+
+  async function refreshDashboard() {
     setLoading(true);
     setLoadError(null);
     const [merchantResponse, customerResponse] = await Promise.all([
@@ -111,7 +164,8 @@ export default function MerchantHome() {
       ].filter(Boolean).join(' · '));
     }
     setLoading(false);
-  }, []);
+  }
+  refreshDashboardRef.current = refreshDashboard;
 
   async function loadMoreCustomers() {
     if (!customerCursor || customersLoading) return;
@@ -138,11 +192,22 @@ export default function MerchantHome() {
 
   useEffect(() => {
     void refreshDashboard();
+    void refreshOfflineState().then(() => { void syncQueue(); });
+    void Network.getNetworkStateAsync().then((state) => {
+      setNetworkConnected(state.isConnected === true && state.isInternetReachable !== false);
+    }).catch(() => setNetworkConnected(null));
+    const subscription = Network.addNetworkStateListener((state) => {
+      const connected = state.isConnected === true && state.isInternetReachable !== false;
+      setNetworkConnected(connected);
+      if (connected) void syncQueue();
+    });
     return () => {
       if (recordingTimer.current) clearTimeout(recordingTimer.current);
+      if (queueTimer.current) clearTimeout(queueTimer.current);
+      subscription.remove();
       void Speech.stop();
     };
-  }, [refreshDashboard]);
+  }, [refreshDashboard, refreshOfflineState, syncQueue]);
 
   useEffect(() => {
     // A model suggestion is never an implicit selection: the merchant must tap a khata.
@@ -154,12 +219,29 @@ export default function MerchantHome() {
   }, [extraction]);
 
   const filteredCustomers = useMemo(() => {
+    const serverIds = new Set(customers.map((customer) => customer.id));
+    const pendingCustomers = localCustomers
+      .filter((customer) => !customer.serverId || !serverIds.has(customer.serverId))
+      .map((customer) => ({
+        id: customer.serverId ?? customer.localId,
+        merchantId,
+        customerId: customer.localId,
+        displayName: customer.payload.displayName,
+        customerName: customer.payload.name,
+        customerPhone: customer.payload.phone,
+        outstandingPaise: 0 as const,
+        lastEntryAt: null,
+        offlineLocalId: customer.localId,
+        syncState: customer.state,
+        syncError: customer.errorMessage,
+      }));
+    const allCustomers = [...customers, ...pendingCustomers];
     const q = search.trim().toLocaleLowerCase('en-IN');
-    if (!q) return customers;
-    return customers.filter((customer) =>
+    if (!q) return allCustomers;
+    return allCustomers.filter((customer) =>
       `${customer.displayName} ${customer.customerName} ${customer.customerPhone}`.toLocaleLowerCase('en-IN').includes(q),
     );
-  }, [customers, search]);
+  }, [customers, localCustomers, merchantId, search]);
 
   function announce(message: string) {
     setSoundboxMessage(message);
@@ -254,7 +336,7 @@ export default function MerchantHome() {
   }
 
   function submitVoiceEntry() {
-    const customer = customers.find((item) => item.id === customerId);
+    const customer = filteredCustomers.find((item) => item.id === customerId);
     const candidate = extraction?.candidates.find((item) => item.merchantCustomerId === customerId);
     const amountPaise = parseRupeesToPaise(amountText);
     if (!customer && !candidate) return setVoiceError('Choose a customer before confirming.');
@@ -263,46 +345,34 @@ export default function MerchantHome() {
     const transcript = extraction?.transcript.trim() || undefined;
     const merchantCustomerId = customer?.id ?? candidate!.merchantCustomerId;
     const customerDisplayName = customer?.displayName ?? candidate!.displayName;
-    const message = entryType === LedgerEntryType.REPAYMENT
-      ? `${formatRupees(amountPaise)} repayment received from ${customerDisplayName}`
-      : `${formatRupees(amountPaise)} added to ${customerDisplayName}'s khata`;
-
+    const localCustomerId = customer && 'offlineLocalId' in customer
+      ? String(customer.offlineLocalId)
+      : undefined;
+    if (!merchantId) return setVoiceError('Sign in before saving this entry.');
     void runWrite(async () => {
-      if (entryType === LedgerEntryType.REPAYMENT) {
-        const response = await api('/v1/ledger/repayments', {
-          method: 'POST',
-          idempotencyKey: txnId,
-          body: {
-            merchantCustomerId,
-            clientTxnId: txnId,
-            amountPaise,
-            source: extraction ? EntrySource.VOICE : EntrySource.MANUAL,
-            ...(transcript ? { transcript } : {}),
-          },
-        });
-        return response.ok ? null : toWriteError(response.error);
-      }
-      const draft = await api<LedgerEntry>('/v1/ledger/entries', {
-        method: 'POST',
-        idempotencyKey: txnId,
-        body: {
-          merchantCustomerId,
-          clientTxnId: txnId,
-          type: LedgerEntryType.UDHAAR,
+      await offlineSqliteStore.enqueueLedger({
+        merchantId,
+        operationId: txnId,
+        kind: entryType,
+        ...(localCustomerId ? { localCustomerId } : { merchantCustomerId }),
+        customerName: customerDisplayName,
+        clientTxnId: txnId,
+        payload: {
+          type: entryType,
           amountPaise,
           source: extraction ? EntrySource.VOICE : EntrySource.MANUAL,
           ...(transcript ? { transcript } : {}),
         },
+        createdAt: Date.now(),
       });
-      if (!draft.ok) return toWriteError(draft.error);
-      const confirmed = await api(`/v1/ledger/entries/${draft.data.id}/confirm`, { method: 'POST' });
-      return confirmed.ok ? null : toWriteError(confirmed.error);
+      await refreshOfflineState();
+      if (networkConnected !== false) void syncQueue();
+      return null;
     }, () => {
       setExtraction(null);
       setAmountText('');
       setCustomerId('');
       setVoiceError(null);
-      announce(message);
     });
   }
 
@@ -315,23 +385,25 @@ export default function MerchantHome() {
     }
     const txnId = newClientTxnId().replace(/-/gu, '');
     const message = `${formatRupees(amountPaise)} repayment received from ${selectedCustomer.displayName}`;
+    const localCustomerId = 'offlineLocalId' in selectedCustomer
+      ? String(selectedCustomer.offlineLocalId)
+      : undefined;
+    if (!merchantId) return setLoadError('Sign in before saving this entry.');
     void runWrite(async () => {
-      const response = await api('/v1/ledger/repayments', {
-        method: 'POST',
-        idempotencyKey: txnId,
-        body: {
-          merchantCustomerId: selectedCustomer.id,
-          clientTxnId: txnId,
-          amountPaise,
-          source: EntrySource.MANUAL,
-        },
+      await offlineSqliteStore.enqueueLedger({
+        merchantId,
+        operationId: txnId,
+        kind: 'REPAYMENT',
+        ...(localCustomerId ? { localCustomerId } : { merchantCustomerId: selectedCustomer.id }),
+        customerName: selectedCustomer.displayName,
+        clientTxnId: txnId,
+        payload: { type: LedgerEntryType.REPAYMENT, amountPaise, source: EntrySource.MANUAL },
+        createdAt: Date.now(),
       });
-      return response.ok ? null : toWriteError(response.error);
-    }, () => {
-      setRepaymentText('');
-      setLoadError(null);
-      announce(message);
-    });
+      await refreshOfflineState();
+      if (networkConnected !== false) void syncQueue();
+      return null;
+    }, () => { setRepaymentText(''); setLoadError(null); });
   }
 
   function createCustomer() {
@@ -343,19 +415,23 @@ export default function MerchantHome() {
     }
     const normalizedPhone = `+91${digits.length === 12 ? digits.slice(2) : digits}`;
     const txnId = newClientTxnId().replace(/-/gu, '');
+    const localCustomerId = txnId;
+    const customerPayload = {
+      phone: normalizedPhone,
+      name: newCustomerName.trim(),
+      displayName: newCustomerDisplayName.trim() || newCustomerName.trim(),
+    };
+    if (!merchantId) return setLoadError('Sign in before saving this customer.');
     void runWrite(async () => {
-      const response = await api<MerchantCustomer>('/v1/merchants/me/customers', {
-        method: 'POST',
-        idempotencyKey: txnId,
-        body: {
-          phone: normalizedPhone,
-          name: newCustomerName.trim(),
-          displayName: newCustomerDisplayName.trim() || newCustomerName.trim(),
-        },
-      });
-      if (!response.ok) return toWriteError(response.error);
-      setSelectedCustomer(null);
-      setDetail(null);
+      await offlineSqliteStore.enqueueCustomer(
+        merchantId,
+        localCustomerId,
+        txnId,
+        customerPayload,
+        Date.now(),
+      );
+      await refreshOfflineState();
+      if (networkConnected !== false) void syncQueue();
       setShowCreateCustomer(false);
       setNewCustomerName('');
       setNewCustomerDisplayName('');
@@ -364,12 +440,22 @@ export default function MerchantHome() {
     }, () => { setLoadError(null); });
   }
 
-  function openCustomer(customer: MerchantCustomer) {
+  function openCustomer(customer: MerchantCustomer & { offlineLocalId?: string }) {
     setSelectedCustomer(customer);
     setDetail(null);
     setLoadError(null);
     setTab('Khata');
-    void refreshDetail(customer);
+    if (customer.offlineLocalId) {
+      setDetail({ khata: customer, shopName: summary?.merchant.shopName ?? '', entries: [] });
+    } else {
+      void refreshDetail(customer);
+    }
+  }
+
+  async function retryQueued(operation: OfflineOperation) {
+    await offlineSqliteStore.retry(operation.id, merchantId);
+    await refreshOfflineState();
+    void syncQueue();
   }
 
   async function searchCustomersOnServer() {
@@ -420,6 +506,35 @@ export default function MerchantHome() {
         </View>
       ) : null}
       {loadError ? <Notice message={loadError} onClose={() => setLoadError(null)} /> : null}
+      <View style={s.syncBar} accessibilityLiveRegion="polite">
+        <Text style={s.syncText}>
+          {networkConnected === false ? '● Offline · entries saved on this device / ऑफ़लाइन · एंट्री डिवाइस में सुरक्षित' :
+            queueBusy ? '◌ Syncing saved entries… / सिंक हो रहा है…' :
+              '● Online · server balance is authoritative / ऑनलाइन · सर्वर बैलेंस आधिकारिक है'}
+        </Text>
+      </View>
+      {offlineOperations.length ? (
+        <View style={s.queuePanel}>
+          <Text style={s.queueTitle}>Saved on this device ({offlineOperations.length}) · not in balance</Text>
+          {offlineOperations.map((operation) => (
+            <View key={operation.id} style={s.queueRow}>
+              <Text style={s.queueText}>
+                {operation.kind === 'CUSTOMER' ? 'New khata' : operation.kind === 'REPAYMENT' ? 'Repayment' : 'Udhaar'} · {operation.customerName}
+                {' · '}{operation.state === SyncState.PENDING ? 'Pending sync' : operation.state}
+                {operation.errorMessage ? ` · ${operation.errorMessage}` : ''}
+              </Text>
+              {operation.state === SyncState.FAILED || operation.state === SyncState.CONFLICTED ? (
+                <Pressable onPress={() => { void retryQueued(operation); }} accessibilityRole="button">
+                  <Text style={s.linkText}>Retry</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ))}
+          {offlineOperations.some((operation) => operation.state === SyncState.PENDING) ? (
+            <Pressable onPress={() => { void syncQueue(); }} accessibilityRole="button"><Text style={s.linkText}>Sync now</Text></Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={s.content}>
         {tab === 'Speak' ? (
@@ -449,7 +564,7 @@ export default function MerchantHome() {
             {extraction || voiceError ? (
               <VoiceReviewForm
                 extraction={extraction}
-                customers={customers}
+                customers={filteredCustomers}
                 customerId={customerId}
                 amountText={amountText}
                 entryType={entryType}
@@ -524,7 +639,9 @@ export default function MerchantHome() {
                   <Pressable key={customer.id} onPress={() => openCustomer(customer)} style={s.customerRow} accessibilityRole="button">
                     <View style={{ flex: 1 }}>
                       <Text style={s.customerName}>{customer.displayName}</Text>
-                      <Text style={s.caption}>{customer.customerPhone} · {formatDate(customer.lastEntryAt)}</Text>
+                    <Text style={s.caption}>{customer.customerPhone} · {'offlineLocalId' in customer
+                      ? String(('syncError' in customer ? customer.syncError : null) ?? ('syncState' in customer ? customer.syncState : 'Pending'))
+                      : formatDate(customer.lastEntryAt)}</Text>
                     </View>
                     <View style={s.rightAlign}>
                       <Text style={s.customerBalance}>{formatRupees(customer.outstandingPaise)}</Text>
@@ -662,13 +779,6 @@ function EntryRow({ entry }: { entry: LedgerEntry }) {
   );
 }
 
-function toWriteError(error: { code: string; message: string }): WriteError {
-  return {
-    message: error.message,
-    retryable: error.code === 'INTERNAL' || error.code === 'REQUEST_IN_PROGRESS' || error.code === 'VOICE_PROVIDER_UNAVAILABLE',
-  };
-}
-
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.surface },
@@ -676,6 +786,12 @@ const s = StyleSheet.create({
   shopBar: { backgroundColor: colors.white, borderBottomColor: colors.line, borderBottomWidth: 1, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center' },
   shopName: { color: colors.navy, fontWeight: '800', fontSize: 17 },
   shopCity: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  syncBar: { backgroundColor: '#EEF4FF', borderBottomColor: colors.line, borderBottomWidth: 1, paddingHorizontal: 12, paddingVertical: 7 },
+  syncText: { color: colors.navy, fontSize: 11, fontWeight: '700', textAlign: 'center' },
+  queuePanel: { backgroundColor: '#FFF8E8', borderBottomColor: '#EAD9A8', borderBottomWidth: 1, padding: 10, gap: 6, maxHeight: 150 },
+  queueTitle: { color: colors.navy, fontSize: 12, fontWeight: '800' },
+  queueRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  queueText: { color: colors.ink, fontSize: 11, flex: 1 },
   refreshButton: { paddingHorizontal: 12, paddingVertical: 8 },
   refreshText: { color: colors.blue, fontWeight: '700' },
   content: { flex: 1 },

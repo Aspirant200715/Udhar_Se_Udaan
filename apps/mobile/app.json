@@ -16,7 +16,8 @@
           "microphonePermission": "Allow Udhaar se Udaan to record a short voice khata entry.",
           "enableBackgroundRecording": false
         }
-      ]
+      ],
+      "expo-sqlite"
     ]
   }
 }
