@@ -1,4 +1,6 @@
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text, TextInput } from '../../ui/Text';
+import { useI18n } from '../../i18n';
 import { ConsentScope } from '@udaan/shared';
 import { Button, Card, Notice, ui } from './ui';
 
@@ -26,12 +28,13 @@ export type ConsentFormProps = {
 };
 
 export function ConsentForm(props: ConsentFormProps) {
+  const { t } = useI18n();
   const missingRequired = REQUIRED_SCOPES.some((s) => !props.selected.includes(s));
   const otpReady = /^\d{6}$/.test(props.otp);
   const canSubmit = !props.busy && !missingRequired && !!props.otpSentTo && otpReady;
   return (
-    <Card title="Share your khata with the lender">
-      <Text style={ui.body}>The lender can read only what you tick below, for credit checks, until you revoke it. You can stop sharing any time in Settings; it takes effect immediately.</Text>
+    <Card title={t('Share your khata with the lender')}>
+      <Text style={ui.body}>{t('The lender can read only what you tick below, for credit checks, until you revoke it. You can stop sharing any time in Settings; it takes effect immediately.')}</Text>
       {SCOPES.map(({ scope, title, detail, required }) => {
         const on = props.selected.includes(scope);
         return (
@@ -43,16 +46,16 @@ export function ConsentForm(props: ConsentFormProps) {
             accessibilityState={{ checked: on, disabled: props.locked }}
             style={[ui.pill, { borderRadius: 12, paddingVertical: 10 }, on && ui.pillActive]}
           >
-            <Text style={[ui.label, on && ui.pillTextActive]}>{on ? '☑' : '☐'} {title}{required ? ' · needed' : ''}</Text>
-            <Text style={[ui.caption, on && ui.pillTextActive]}>{detail}</Text>
+            <Text style={[ui.label, on && ui.pillTextActive]}>{on ? '☑' : '☐'} {t(title)}{required ? ` · ${t('required')}` : ''}</Text>
+            <Text style={[ui.caption, on && ui.pillTextActive]}>{t(detail)}</Text>
           </Pressable>
         );
       })}
-      {missingRequired ? <Notice tone="info" text="The lender needs your khata summary and repayment history to check your limit." /> : null}
+      {missingRequired ? <Notice tone="info" text={t('The lender needs your khata summary and repayment history to check your limit.')} /> : null}
 
       {props.otpSentTo ? (
         <View style={{ gap: 6 }}>
-          <Text style={ui.label}>OTP sent to {props.otpSentTo}</Text>
+          <Text style={ui.label}>{t('OTP sent to {phone}', { phone: props.otpSentTo })}</Text>
           <TextInput
             testID="consent-otp"
             editable={!props.locked}
@@ -60,20 +63,20 @@ export function ConsentForm(props: ConsentFormProps) {
             onChangeText={(value: string) => props.onOtpChange(value.replace(/\D/g, '').slice(0, 6))}
             keyboardType="number-pad"
             maxLength={6}
-            placeholder="6-digit OTP"
+            placeholder={t('6-digit OTP')}
             style={ui.input}
-            accessibilityLabel="OTP"
+            accessibilityLabel={t('OTP')}
           />
-          <Text style={ui.caption}>Demo: the OTP is simulated (123456). No SMS is sent.</Text>
-          {!props.locked ? <Pressable testID="resend-otp" onPress={props.busy ? undefined : props.onResendOtp} accessibilityRole="button"><Text style={ui.link}>Resend OTP</Text></Pressable> : null}
+          <Text style={ui.caption}>{t('Demo: the OTP is simulated (123456). No SMS is sent.')}</Text>
+          {!props.locked ? <Pressable testID="resend-otp" onPress={props.busy ? undefined : props.onResendOtp} accessibilityRole="button"><Text style={ui.link}>{t('Resend OTP')}</Text></Pressable> : null}
         </View>
       ) : (
-        <Button testID="send-otp" label="Send OTP to agree" onPress={props.onSendOtp} disabled={props.busy || missingRequired} />
+        <Button testID="send-otp" label={t('Send OTP to agree')} onPress={props.onSendOtp} disabled={props.busy || missingRequired} />
       )}
-      {props.locked ? <Notice tone="info" text="Checking whether your consent was saved. Your choices stay as sent until we know." /> : null}
+      {props.locked ? <Notice tone="info" text={t('Checking whether your consent was saved. Your choices stay as sent until we know.')} /> : null}
       {props.error ? <Notice text={props.error} /> : null}
       {props.otpSentTo ? (
-        <Button testID="give-consent" label={props.busy ? 'Saving…' : 'I agree, share for this check'} onPress={props.onSubmit} disabled={!canSubmit} />
+        <Button testID="give-consent" label={props.busy ? t('Saving…') : t('I agree, share my khata')} onPress={props.onSubmit} disabled={!canSubmit} />
       ) : null}
     </Card>
   );

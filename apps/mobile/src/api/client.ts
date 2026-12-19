@@ -26,7 +26,9 @@ export async function api<T>(
   path: string,
   init: { method?: string; body?: unknown; idempotencyKey?: string; timeoutMs?: number; token?: string | null } = {},
 ): Promise<ApiResponse<T>> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', [REQUEST_ID_HEADER]: uuid() };
+  const headers: Record<string, string> = { [REQUEST_ID_HEADER]: uuid() };
+  // Only with a body: Fastify rejects an empty body sent as application/json (bodyless POSTs: confirm, revoke…).
+  if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   // A write bound to the session that started it never borrows a newer session's token.
   const auth = init.token !== undefined ? init.token : token;
   if (auth) headers.Authorization = `Bearer ${auth}`;

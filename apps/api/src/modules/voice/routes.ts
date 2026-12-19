@@ -10,6 +10,7 @@ import { LedgerVoiceExtractor } from './extractor';
 import {
   MockSttProvider,
   GnaniSttProvider,
+  NoSpeechError,
   SarvamSttProvider,
   type SttProvider,
   type SupportedLanguage,
@@ -35,6 +36,9 @@ const routes: FastifyPluginAsync = async (app) => {
     try {
       transcription = await transcriptionCache.transcribe(audio, body.mimeType, languageHint, provider);
     } catch (error) {
+      if (error instanceof NoSpeechError) {
+        throw new AppError('VALIDATION_FAILED', "We couldn't hear anything. Hold the button and speak clearly, or enter it by hand.");
+      }
       req.log.warn({ errorType: error instanceof Error ? error.name : 'UnknownError' }, 'voice transcription unavailable');
       throw new AppError('VOICE_PROVIDER_UNAVAILABLE', 'Voice transcription is unavailable. Enter the transaction manually.');
     }

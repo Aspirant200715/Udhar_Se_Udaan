@@ -9,4 +9,6 @@ export const TextInput = host('TextInput');
 export const Pressable = host('Pressable');
 export const ScrollView = host('ScrollView');
 export const ActivityIndicator = host('ActivityIndicator');
-export const StyleSheet = { create: <T extends Record<string, unknown>>(styles: T) => styles };
+const flatten = (style: unknown): Record<string, unknown> =>
+  Array.isArray(style) ? Object.assign({}, ...style.map(flatten)) : style && typeof style === 'object' ? (style as Record<string, unknown>) : {};
+export const StyleSheet = { create: <T extends Record<string, unknown>>(styles: T) => styles, flatten };

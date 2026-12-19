@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '../../ui/Text';
+import { useI18n } from '../../i18n';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import type { ApiResponse, PayeeData, PaymentAttempt, PostpaidAccount, PostpaidHistoryData, PostpaidRepaymentData } from '@udaan/shared';
 import { customerApi } from '../../api/customer';
@@ -9,7 +11,8 @@ import { formatDate, formatRupees, parseRupeesToPaise } from '../merchant/format
 import { PaymentStatusCard, type PayState } from './PaymentStatusCard';
 import { pendingStore, settlePending, type PendingWrite } from './pending';
 import { bindSession } from './submit';
-import { Button, Card, Notice, Row, ui } from './ui';
+import { useBack } from '../../ui/useBack';
+import { Button, Card, HeroCard, Notice, Row, ui } from './ui';
 
 /** The seeded demo shop. Used when the camera is unavailable or permission is denied. */
 const DEMO_SHOP_QR = process.env.EXPO_PUBLIC_DEMO_SHOP_QR ?? 'upi://pay?pa=ganeshkirana@demo';
@@ -25,6 +28,7 @@ function sendPending(pending: PendingWrite, token: string | null): Promise<ApiRe
 }
 
 export function WalletTab({ ownerUserId, onOpenCredit }: { ownerUserId: string; onOpenCredit: () => void }) {
+  const { t } = useI18n();
   const [account, setAccount] = useState<PostpaidAccount | null | 'none'>(null);
   const [history, setHistory] = useState<PostpaidHistoryData | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -51,13 +55,14 @@ export function WalletTab({ ownerUserId, onOpenCredit }: { ownerUserId: string; 
   useEffect(() => { void load(); }, [load]);
 
   const back = () => { setView({ name: 'home' }); void load(); };
+  useBack(view.name !== 'home', back);
 
   if (account === 'none') {
     return (
       <ScrollView contentContainerStyle={ui.screen}>
-        <Card title="No Postpaid yet">
-          <Text style={ui.body}>Activate Postpaid from the Credit tab to pay shops by QR.</Text>
-          <Button label="Go to Credit" onPress={onOpenCredit} />
+        <Card title={t('No Postpaid yet')}>
+          <Text style={ui.body}>{t('Activate Postpaid from the Credit tab to pay shops by QR.')}</Text>
+          <Button label={t('Go to Credit')} onPress={onOpenCredit} />
         </Card>
       </ScrollView>
     );
@@ -69,33 +74,34 @@ export function WalletTab({ ownerUserId, onOpenCredit }: { ownerUserId: string; 
 
   return (
     <ScrollView contentContainerStyle={ui.screen}>
-      {error ? <><Notice text={error} /><Button label="Try again" tone="secondary" onPress={load} /></> : null}
+      {error ? <><Notice text={error} /><Button label={t('Try again')} tone="secondary" onPress={load} /></> : null}
       {!account && !error ? <ActivityIndicator color={colors.blue} /> : null}
       {pending ? (
-        <Card title={pending.kind === 'PAY' ? 'Unfinished payment' : 'Unfinished repayment'}>
+        <Card title={pending.kind === 'PAY' ? t('Unfinished payment') : t('Unfinished repayment')}>
           <Text style={ui.body}>
-            {formatRupees(pending.amountPaise)}{pending.kind === 'PAY' ? ` to ${pending.shopName}` : ' Postpaid repayment'} was not confirmed.
+            {pending.kind === 'PAY' ? t('{amount} to {shop} was not confirmed.', { amount: formatRupees(pending.amountPaise), shop: pending.shopName }) : t('{amount} Postpaid repayment was not confirmed.', { amount: formatRupees(pending.amountPaise) })}
           </Text>
-          <Button label="Check and finish it" onPress={() => setView({ name: 'pending', pending })} />
-          <Text style={ui.caption}>New payments are paused until this one is confirmed, so nothing is charged twice.</Text>
+          <Button label={t('Check and finish it')} onPress={() => setView({ name: 'pending', pending })} />
+          <Text style={ui.caption}>{t('New payments are paused until this one is confirmed, so nothing is charged twice.')}</Text>
         </Card>
       ) : null}
       {account ? (
         <>
-          <View style={{ backgroundColor: colors.navy, borderRadius: 18, padding: 18, gap: 4 }}>
-            <Text style={{ color: '#C9D6E6', fontSize: 13 }}>Postpaid available</Text>
-            <Text style={{ color: colors.white, fontSize: 32, fontWeight: '800' }}>{formatRupees(account.availablePaise)}</Text>
-            <Text style={{ color: '#C9D6E6', fontSize: 13 }}>of {formatRupees(account.limitPaise)} limit{account.status !== 'ACTIVE' ? ' · paused' : ''}</Text>
-          </View>
+          <HeroCard
+            label={t('Postpaid available')}
+            amount={formatRupees(account.availablePaise)}
+            note={t('of {limit} limit', { limit: formatRupees(account.limitPaise) })}
+            tag={account.status !== 'ACTIVE' ? t('paused') : 'Postpaid'}
+          />
           <Card>
-            <Row label="You owe" value={formatRupees(account.outstandingPaise)} />
-            <Row label="Due date" value={account.dueDate ? new Date(account.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Nothing due'} />
+            <Row label={t('You owe')} value={formatRupees(account.outstandingPaise)} />
+            <Row label={t('Due date')} value={account.dueDate ? new Date(account.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : t('Nothing due')} />
           </Card>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}><Button label="Scan & pay" onPress={() => setView({ name: 'scan' })} disabled={account.status !== 'ACTIVE' || !!pending} /></View>
-            <View style={{ flex: 1 }}><Button label="Repay" tone="secondary" onPress={() => setView({ name: 'repay' })} disabled={account.outstandingPaise === 0 || !!pending} /></View>
+            <View style={{ flex: 1 }}><Button label={t('Scan & pay')} onPress={() => setView({ name: 'scan' })} disabled={account.status !== 'ACTIVE' || !!pending} /></View>
+            <View style={{ flex: 1 }}><Button label={t('Repay')} tone="secondary" onPress={() => setView({ name: 'repay' })} disabled={account.outstandingPaise === 0 || !!pending} /></View>
           </View>
-          {historyError ? <><Notice text={`Couldn't load your transactions: ${historyError}`} /><Button label="Retry" tone="secondary" onPress={load} /></> : <HistoryList history={history} />}
+          {historyError ? <><Notice text={`${t("Couldn't load your transactions:")} ${historyError}`} /><Button label={t('Retry')} tone="secondary" onPress={load} /></> : <HistoryList history={history} />}
         </>
       ) : null}
     </ScrollView>
@@ -103,22 +109,23 @@ export function WalletTab({ ownerUserId, onOpenCredit }: { ownerUserId: string; 
 }
 
 function HistoryList({ history }: { history: PostpaidHistoryData | null }) {
+  const { t } = useI18n();
   if (!history) return null;
   const rows = [
-    ...history.payments.map((p) => ({ id: p.id, at: p.createdAt, title: p.merchantShopName, note: p.status === 'FAILED' ? 'Failed' : p.status === 'REVERSED' ? 'Cancelled' : 'Paid on Postpaid', amount: p.amountPaise, credit: false, muted: p.status === 'FAILED' || p.status === 'REVERSED' })),
-    ...history.repayments.map((r) => ({ id: r.id, at: r.createdAt, title: 'Repayment', note: 'Paid back', amount: r.amountPaise, credit: true, muted: false })),
+    ...history.payments.map((p) => ({ id: p.id, at: p.createdAt, title: p.merchantShopName, note: t(p.status === 'FAILED' ? 'Failed' : p.status === 'REVERSED' ? 'Cancelled' : 'Paid on Postpaid'), amount: p.amountPaise, credit: false, muted: p.status === 'FAILED' || p.status === 'REVERSED' })),
+    ...history.repayments.map((r) => ({ id: r.id, at: r.createdAt, title: t('Repayment'), note: t('Paid back'), amount: r.amountPaise, credit: true, muted: false })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   return (
-    <Card title="Recent activity">
-      <Text style={ui.caption}>Your latest 50 payments and 50 repayments.</Text>
-      {rows.length === 0 ? <Text style={ui.caption}>No transactions yet.</Text> : null}
+    <Card title={t('Recent activity')}>
+      <Text style={ui.caption}>{t('Your latest 50 payments and 50 repayments.')}</Text>
+      {rows.length === 0 ? <Text style={ui.caption}>{t('No transactions yet.')}</Text> : null}
       {rows.map((r) => (
         <View key={r.id} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, opacity: r.muted ? 0.55 : 1 }}>
           <View style={{ flex: 1 }}>
             <Text style={ui.label}>{r.title}</Text>
             <Text style={ui.caption}>{formatDate(r.at)} · {r.note}</Text>
           </View>
-          <Text style={{ fontWeight: '800', color: r.credit ? '#175A2E' : colors.navy }}>{r.credit ? '−' : ''}{formatRupees(r.amount)}</Text>
+          <Text style={{ fontWeight: '700', color: r.credit ? colors.success : colors.navy }}>{r.credit ? '−' : ''}{formatRupees(r.amount)}</Text>
         </View>
       ))}
     </Card>
@@ -126,6 +133,7 @@ function HistoryList({ history }: { history: PostpaidHistoryData | null }) {
 }
 
 function QrScanner({ onScanned, onCancel }: { onScanned: (qr: string) => void; onCancel: () => void }) {
+  const { t } = useI18n();
   const [permission, requestPermission] = useCameraPermissions();
   const [manual, setManual] = useState('');
   const scanned = useRef(false);
@@ -134,8 +142,8 @@ function QrScanner({ onScanned, onCancel }: { onScanned: (qr: string) => void; o
 
   return (
     <ScrollView contentContainerStyle={ui.screen} keyboardShouldPersistTaps="handled">
-      <Pressable onPress={onCancel} accessibilityRole="button"><Text style={ui.link}>‹ Wallet</Text></Pressable>
-      <Card title="Scan the shop's QR">
+      <Pressable onPress={onCancel} accessibilityRole="button"><Text style={ui.link}>‹ {t('Wallet')}</Text></Pressable>
+      <Card title={t("Scan the shop's QR")}>
         {granted ? (
           <View style={{ height: 280, borderRadius: 12, overflow: 'hidden' }}>
             <CameraView
@@ -150,15 +158,15 @@ function QrScanner({ onScanned, onCancel }: { onScanned: (qr: string) => void; o
             />
           </View>
         ) : denied ? (
-          <Notice tone="info" text="Camera access is off. Use the demo shop QR below, or allow the camera in phone settings." />
+          <Notice tone="info" text={t('Camera access is off. Use the demo shop QR below, or allow the camera in phone settings.')} />
         ) : (
-          <Button label="Allow camera" onPress={() => { void requestPermission(); }} />
+          <Button label={t('Allow camera')} onPress={() => { void requestPermission(); }} />
         )}
       </Card>
-      <Card title="No camera?">
-        <Button label="Use demo shop QR (Shree Ganesh Kirana)" tone="secondary" onPress={() => onScanned(DEMO_SHOP_QR)} />
-        <TextInput value={manual} onChangeText={setManual} placeholder="Or paste the shop's UPI QR text" autoCapitalize="none" style={ui.input} accessibilityLabel="QR text" />
-        <Button label="Use this QR" tone="secondary" onPress={() => onScanned(manual.trim())} disabled={!manual.trim()} />
+      <Card title={t('No camera?')}>
+        <Button label={t('Use demo shop QR (Shree Ganesh Kirana)')} tone="secondary" onPress={() => onScanned(DEMO_SHOP_QR)} />
+        <TextInput value={manual} onChangeText={setManual} placeholder={t("Or paste the shop's UPI QR text")} autoCapitalize="none" style={ui.input} accessibilityLabel={t('QR text')} />
+        <Button label={t('Use this QR')} tone="secondary" onPress={() => onScanned(manual.trim())} disabled={!manual.trim()} />
       </Card>
     </ScrollView>
   );
@@ -168,6 +176,7 @@ function QrScanner({ onScanned, onCancel }: { onScanned: (qr: string) => void; o
 function PayScreen({ ownerUserId, qr, onPending, onCancel }: {
   ownerUserId: string; qr: string; onPending: (p: PendingWrite) => void; onCancel: () => void;
 }) {
+  const { t } = useI18n();
   const [payee, setPayee] = useState<PayeeData | null>(null);
   const [payeeError, setPayeeError] = useState<string | null>(null);
   const [amountText, setAmountText] = useState('');
@@ -177,9 +186,9 @@ function PayScreen({ ownerUserId, qr, onPending, onCancel }: {
   useEffect(() => {
     void customerApi.payee(qr).then((res) => {
       if (res.ok) setPayee(res.data);
-      else setPayeeError(res.error.code === 'NOT_FOUND' ? 'This QR is not a shop on Udaan. Nothing was charged.' : res.error.message);
+      else setPayeeError(res.error.code === 'NOT_FOUND' ? t('This QR is not a shop on Udaan. Nothing was charged.') : res.error.message);
     });
-  }, [qr]);
+  }, [qr, t]);
 
   const confirm = async () => {
     if (!amountPaise || !payee) return;
@@ -194,17 +203,17 @@ function PayScreen({ ownerUserId, qr, onPending, onCancel }: {
 
   return (
     <ScrollView contentContainerStyle={ui.screen} keyboardShouldPersistTaps="handled">
-      <Pressable onPress={onCancel} accessibilityRole="button"><Text style={ui.link}>‹ Wallet</Text></Pressable>
+      <Pressable onPress={onCancel} accessibilityRole="button"><Text style={ui.link}>‹ {t('Wallet')}</Text></Pressable>
       {payeeError ? <Notice text={payeeError} /> : null}
       {!payee && !payeeError ? <ActivityIndicator color={colors.blue} /> : null}
       {payee ? (
-        <Card title={`Pay ${payee.shopName}`}>
-          <Text style={ui.caption}>Verified shop for this QR. Check the name before you pay.</Text>
-          <Text style={ui.label}>Amount (₹)</Text>
-          <TextInput value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" placeholder="0" style={[ui.input, { fontSize: 24 }]} accessibilityLabel="Amount in rupees" />
-          {amountText && !amountPaise ? <Notice text="Enter an amount like 120 or 120.50." /> : null}
+        <Card title={t('Pay {shop}', { shop: payee.shopName })}>
+          <Text style={ui.caption}>{t('Verified shop for this QR. Check the name before you pay.')}</Text>
+          <Text style={ui.label}>{t('Amount (₹)')}</Text>
+          <TextInput autoFocus value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" placeholder="0" style={[ui.input, { fontSize: 24 }]} accessibilityLabel={t('Amount in rupees')} />
+          {amountText && !amountPaise ? <Notice text={t('Enter an amount like 120 or 120.50.')} /> : null}
           <Button
-            label={amountPaise ? `Pay ${formatRupees(amountPaise)} to ${payee.shopName}` : 'Pay'}
+            label={amountPaise ? t('Pay {amount} to {shop}', { amount: formatRupees(amountPaise), shop: payee.shopName }) : t('Pay')}
             onPress={confirm}
             disabled={!amountPaise || saving}
           />
@@ -217,6 +226,7 @@ function PayScreen({ ownerUserId, qr, onPending, onCancel }: {
 function RepayScreen({ ownerUserId, account, onPending, onCancel }: {
   ownerUserId: string; account: PostpaidAccount; onPending: (p: PendingWrite) => void; onCancel: () => void;
 }) {
+  const { t } = useI18n();
   const [amountText, setAmountText] = useState(String(account.outstandingPaise / 100));
   const [saving, setSaving] = useState(false);
   const amountPaise = parseRupeesToPaise(amountText);
@@ -235,14 +245,14 @@ function RepayScreen({ ownerUserId, account, onPending, onCancel }: {
 
   return (
     <ScrollView contentContainerStyle={ui.screen} keyboardShouldPersistTaps="handled">
-      <Pressable onPress={onCancel} accessibilityRole="button"><Text style={ui.link}>‹ Wallet</Text></Pressable>
-      <Card title="Repay Postpaid">
-        <Row label="You owe" value={formatRupees(account.outstandingPaise)} />
-        <Text style={ui.label}>Amount (₹)</Text>
-        <TextInput value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" style={[ui.input, { fontSize: 24 }]} accessibilityLabel="Repayment amount in rupees" />
-        {tooMuch ? <Notice text={`That is more than you owe (${formatRupees(account.outstandingPaise)}).`} /> : null}
-        <Text style={ui.caption}>Demo: repayment is simulated; no money moves.</Text>
-        <Button label={amountPaise ? `Repay ${formatRupees(amountPaise)}` : 'Repay'} onPress={confirm} disabled={!amountPaise || tooMuch || saving} />
+      <Pressable onPress={onCancel} accessibilityRole="button"><Text style={ui.link}>‹ {t('Wallet')}</Text></Pressable>
+      <Card title={t('Repay Postpaid')}>
+        <Row label={t('You owe')} value={formatRupees(account.outstandingPaise)} />
+        <Text style={ui.label}>{t('Amount (₹)')}</Text>
+        <TextInput value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" style={[ui.input, { fontSize: 24 }]} accessibilityLabel={t('Repayment amount in rupees')} />
+        {tooMuch ? <Notice text={t('That is more than you owe ({amount}).', { amount: formatRupees(account.outstandingPaise) })} /> : null}
+        <Text style={ui.caption}>{t('Demo: repayment is simulated; no money moves.')}</Text>
+        <Button label={amountPaise ? t('Repay {amount}', { amount: formatRupees(amountPaise) }) : t('Repay')} onPress={confirm} disabled={!amountPaise || tooMuch || saving} />
       </Card>
     </ScrollView>
   );
@@ -250,6 +260,7 @@ function RepayScreen({ ownerUserId, account, onPending, onCancel }: {
 
 /** Sends (or resends) a saved write with its fixed amount and IDs until the server gives a definite answer. */
 function PendingScreen({ pending, onDone }: { pending: PendingWrite; onDone: () => void }) {
+  const { t } = useI18n();
   const [state, setState] = useState<PayState>({ phase: 'sending' });
   const [repaid, setRepaid] = useState<string | null>(null);
   const running = useRef(false);
@@ -266,22 +277,22 @@ function PendingScreen({ pending, onDone }: { pending: PendingWrite; onDone: () 
     running.current = false;
     if (outcome.kind === 'uncertain') return setState({ phase: 'uncertain', message: outcome.message });
     if (outcome.kind === 'rejected') {
-      const message = outcome.code === 'OVERPAYMENT' ? 'That is more than you owe on Postpaid.'
-        : outcome.code === 'NOT_FOUND' ? 'This QR is not a shop on Udaan, or you have no Postpaid account.' : outcome.message;
+      const message = outcome.code === 'OVERPAYMENT' ? t('That is more than you owe on Postpaid.')
+        : outcome.code === 'NOT_FOUND' ? t('This QR is not a shop on Udaan, or you have no Postpaid account.') : outcome.message;
       return setState({ phase: 'rejected', message });
     }
     if (pending.kind === 'PAY') return setState({ phase: 'done', payment: outcome.data as PaymentAttempt });
     const { account } = outcome.data as PostpaidRepaymentData;
-    setRepaid(`Paid back ${formatRupees(pending.amountPaise)}. You now owe ${formatRupees(account.outstandingPaise)}.`);
-  }, [pending]);
+    setRepaid(t('Paid back {amount}. You now owe {owed}.', { amount: formatRupees(pending.amountPaise), owed: formatRupees(account.outstandingPaise) }));
+  }, [pending, t]);
   useEffect(() => { void run(); }, [run]);
 
   if (repaid) {
     return (
       <ScrollView contentContainerStyle={ui.screen}>
-        <Card title="Repayment done">
+        <Card title={t('Repayment done')}>
           <Notice tone="success" text={repaid} />
-          <Button label="Done" onPress={onDone} />
+          <Button label={t('Done')} onPress={onDone} />
         </Card>
       </ScrollView>
     );
@@ -289,11 +300,11 @@ function PendingScreen({ pending, onDone }: { pending: PendingWrite; onDone: () 
   return (
     <ScrollView contentContainerStyle={ui.screen}>
       <Card>
-        <Row label={pending.kind === 'PAY' ? 'Paying' : 'Repaying'} value={pending.kind === 'PAY' ? pending.shopName : 'Postpaid'} />
-        <Row label="Amount" value={formatRupees(pending.amountPaise)} />
+        <Row label={pending.kind === 'PAY' ? t('Paying') : t('Repaying')} value={pending.kind === 'PAY' ? pending.shopName : 'Postpaid'} />
+        <Row label={t('Amount')} value={formatRupees(pending.amountPaise)} />
       </Card>
       <PaymentStatusCard state={state} onCheckAgain={run} onDone={onDone} />
-      {state.phase === 'uncertain' ? <Button label="Back to wallet (keeps it saved)" tone="secondary" onPress={onDone} /> : null}
+      {state.phase === 'uncertain' ? <Button label={t('Back to wallet (keeps it saved)')} tone="secondary" onPress={onDone} /> : null}
     </ScrollView>
   );
 }

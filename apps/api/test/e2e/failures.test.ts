@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prisma } from '../../src/lib/db';
 import { expireOffers } from '../../src/modules/credit/service';
-import { MockSttProvider } from '../../src/modules/voice/provider';
+import { MockSttProvider, NoSpeechError } from '../../src/modules/voice/provider';
 import { hasDatabase } from '../../src/__tests__/test-db';
 import { adminActor, client, DEMO_QR, demoPhone, resetDemo, startApp, txn, type Actor } from './harness';
 
@@ -132,6 +132,16 @@ describe.skipIf(!hasDatabase)('E2E failure suite', () => {
       expect(res.json().error.code).toBe('VOICE_PROVIDER_UNAVAILABLE');
     } finally {
       spy.mockRestore();
+    }
+    // Silence is not an outage: the shopkeeper is asked to speak again, not told the service is down.
+    const silent = vi.spyOn(MockSttProvider.prototype, 'transcribe').mockRejectedValue(new NoSpeechError());
+    try {
+      const res = await api.call('POST', '/v1/voice/extract', merchant, {
+        audioBase64: Buffer.from([0x00, 0x01, 0xff, 0xfe]).toString('base64'), mimeType: 'audio/m4a',
+      }, { key: null });
+      expect(res.json().error).toMatchObject({ code: 'VALIDATION_FAILED', message: expect.stringContaining("couldn't hear anything") });
+    } finally {
+      silent.mockRestore();
     }
     const khata = await prisma.merchantCustomer.findFirstOrThrow({ where: { customer: { phone: demoPhone('sunita') }, merchantId: merchant.merchantId } });
     const draft = api.data(await api.call('POST', '/v1/ledger/entries', merchant, {

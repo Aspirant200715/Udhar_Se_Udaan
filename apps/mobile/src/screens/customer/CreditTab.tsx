@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../../ui/Text';
+import { useI18n } from '../../i18n';
 import * as Speech from 'expo-speech';
 import {
   ConsentScope, type ConsentRecord, type CreditOffer, type LenderAssessment, type MyInvitationData, type PostpaidAccount, type User,
@@ -11,6 +13,7 @@ import { formatRupees } from '../merchant/format';
 import { AGENT_LANGUAGES, AGENT_TOPICS, agentAnswer, agentQuestion, kfsScript, type AgentLanguage, type AgentTopic } from './agentScript';
 import { ConsentForm, REQUIRED_SCOPES } from './ConsentForm';
 import { bindSession, submitWithRetry } from './submit';
+import { Icon } from '../../ui/Icon';
 import { Button, Card, Notice, Row, ui } from './ui';
 
 // Invitation → agent → consent (OTP) → simulated KYC → lender result → KFS → acceptance → active.
@@ -31,8 +34,10 @@ const SHORTLISTED = new Set(['STRONG', 'GOOD']);
 const maskPhone = (phone: string) => `${phone.slice(0, 3)} ••••• ${phone.slice(-5)}`;
 
 export function CreditTab({ user, onOpenWallet }: { user: User; onOpenWallet: () => void }) {
+  const { t } = useI18n();
   const [step, setStep] = useState<Step>({ name: 'loading' });
-  const [language, setLanguage] = useState<AgentLanguage>('hi');
+  const { lang } = useI18n();
+  const [language, setLanguage] = useState<AgentLanguage>(lang);
 
   const refresh = useCallback(async () => {
     setStep({ name: 'loading' });
@@ -59,7 +64,7 @@ export function CreditTab({ user, onOpenWallet }: { user: User; onOpenWallet: ()
     case 'loading':
       return <View style={{ padding: 24 }}><ActivityIndicator color={colors.blue} /></View>;
     case 'error':
-      return <Wrap><Notice text={step.message} /><Button label="Try again" onPress={refresh} /></Wrap>;
+      return <Wrap><Notice text={step.message} /><Button label={t('Try again')} onPress={refresh} /></Wrap>;
     case 'invite':
       return <Invitation items={step.items} onLearn={() => setStep({ name: 'agent' })} onContinue={() => setStep({ name: 'consent' })} />;
     case 'agent':
@@ -91,10 +96,10 @@ export function CreditTab({ user, onOpenWallet }: { user: User; onOpenWallet: ()
     case 'active':
       return (
         <Wrap>
-          <Card title="Postpaid is active">
+          <Card title={t('Postpaid is active')}>
             <Text style={ui.big}>{formatRupees(step.account.availablePaise)}</Text>
-            <Text style={ui.body}>available of {formatRupees(step.account.limitPaise)}</Text>
-            <Button label="Open wallet to pay" onPress={onOpenWallet} />
+            <Text style={ui.body}>{t('available of {limit}', { limit: formatRupees(step.account.limitPaise) })}</Text>
+            <Button label={t('Open wallet to pay')} onPress={onOpenWallet} />
           </Card>
         </Wrap>
       );
@@ -106,26 +111,33 @@ function Wrap({ children }: { children: ReactNode }) {
 }
 
 function Invitation({ items, onLearn, onContinue }: { items: MyInvitationData; onLearn: () => void; onContinue: () => void }) {
+  const { t } = useI18n();
   const best = items.find((i) => SHORTLISTED.has(i.band));
   if (!best) {
     return (
       <Wrap>
-        <Card title="Postpaid is not open for you yet">
-          <Text style={ui.body}>{items.length ? 'Here is what we see in your khata:' : 'No shop has added you to a khata yet.'}</Text>
+        <Card title={t('Postpaid is not open for you yet')}>
+          <Text style={ui.body}>{items.length ? t('Here is what we see in your khata:') : t('No shop has added you to a khata yet.')}</Text>
           {items.flatMap((i) => i.reasons.slice(0, 3).map((r) => <Text key={`${i.merchantCustomerId}-${r.code}`} style={ui.caption}>• {i.shopName}: {r.text}</Text>))}
-          <Text style={ui.caption}>Keep repaying on time at your shops. We will invite you when your history is enough.</Text>
+          <Text style={ui.caption}>{t('Keep repaying on time at your shops. We will invite you when your history is enough.')}</Text>
         </Card>
       </Wrap>
     );
   }
   return (
     <Wrap>
-      <Card title="You are invited to try Postpaid">
-        <Text style={ui.body}>Your repayments at {best.shopName} are why you see this invitation:</Text>
-        {best.reasons.map((r) => <Text key={r.code} style={ui.body}>• {r.text}</Text>)}
-        <Notice tone="info" text="This is an invitation, not a loan approval. A lender decides only after you agree to share your khata." />
-        <Button label="Ask the agent · हिंदी / ಕನ್ನಡ" onPress={onLearn} />
-        <Button label="Continue to consent" tone="secondary" onPress={onContinue} />
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.marigold, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="plane" size={24} color={colors.navy} strong />
+          </View>
+          <Text style={[ui.cardTitle, { flex: 1 }]}>{t('You are invited to try Postpaid')}</Text>
+        </View>
+        <Text style={ui.body}>{t('Your repayments at {shop} are why you see this invitation:', { shop: best.shopName })}</Text>
+        {best.reasons.slice(0, 3).map((r) => <Text key={r.code} style={ui.body}>• {r.text}</Text>)}
+        <Notice tone="info" text={t('This is an invitation, not a loan approval. A lender decides only after you agree to share your khata.')} />
+        <Button label={t('Ask questions in your language')} onPress={onLearn} />
+        <Button label={t('Continue')} tone="secondary" onPress={onContinue} />
       </Card>
     </Wrap>
   );
@@ -146,6 +158,7 @@ function LanguagePills({ language, onLanguage }: { language: AgentLanguage; onLa
 const speechCode = (language: AgentLanguage) => AGENT_LANGUAGES.find((l) => l.code === language)!.speech;
 
 function Agent({ language, onLanguage, onContinue }: { language: AgentLanguage; onLanguage: (l: AgentLanguage) => void; onContinue: () => void }) {
+  const { t } = useI18n();
   const [asked, setAsked] = useState<AgentTopic[]>([]);
   const ask = (topic: AgentTopic) => {
     setAsked((list) => [...list.filter((t) => t !== topic), topic]);
@@ -154,8 +167,8 @@ function Agent({ language, onLanguage, onContinue }: { language: AgentLanguage; 
   };
   return (
     <Wrap>
-      <Card title="Udaan sahayak · सहायक">
-        <Text style={ui.caption}>Scripted answers, read aloud. Choose a language and tap a question. Terms here are illustrative pilot terms; the Key Fact Statement shows your binding terms.</Text>
+      <Card title={t('Udaan assistant')}>
+        <Text style={ui.caption}>{t('Answers are read aloud. Choose a language and tap a question. Terms here are examples; the Key Fact Statement shows your actual terms.')}</Text>
         <LanguagePills language={language} onLanguage={(l) => { Speech.stop(); onLanguage(l); }} />
         <View style={ui.pills}>
           {AGENT_TOPICS.map((t) => (
@@ -171,12 +184,13 @@ function Agent({ language, onLanguage, onContinue }: { language: AgentLanguage; 
           <Text style={[ui.body, { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, padding: 12, borderRadius: 12 }]}>{agentAnswer(language, t)}</Text>
         </View>
       ))}
-      <Button label="Continue to consent" onPress={() => { Speech.stop(); onContinue(); }} />
+      <Button label={t('Continue')} onPress={() => { Speech.stop(); onContinue(); }} />
     </Wrap>
   );
 }
 
 function ConsentStep({ user, onGranted }: { user: User; onGranted: (c: ConsentRecord) => void }) {
+  const { t } = useI18n();
   const [selected, setSelected] = useState<ConsentScope[]>([...REQUIRED_SCOPES]);
   const [otpSentTo, setOtpSentTo] = useState<string | null>(null);
   const [otp, setOtp] = useState('');
@@ -220,7 +234,7 @@ function ConsentStep({ user, onGranted }: { user: User; onGranted: (c: ConsentRe
       const saved = await reconcile();
       if (saved) return onGranted(saved);
       setLocked(true); // resend exactly this request; scopes and OTP can't change until we know
-      return setError('Could not confirm yet. Tap again: your consent will not be saved twice.');
+      return setError(t('Could not confirm yet. Tap again: your consent will not be saved twice.'));
     }
     const saved = await reconcile();
     if (saved) return onGranted(saved); // the first send had committed; a resend can be refused (e.g. OTP used)
@@ -252,6 +266,7 @@ function ConsentStep({ user, onGranted }: { user: User; onGranted: (c: ConsentRe
 function KycStep({ user, consent, onResult, onConsentGone }: {
   user: User; consent: ConsentRecord; onResult: (a: LenderAssessment) => void; onConsentGone: () => void;
 }) {
+  const { t } = useI18n();
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -266,35 +281,37 @@ function KycStep({ user, consent, onResult, onConsentGone }: {
     if (outcome.kind === 'ok') return onResult(outcome.data);
     if (outcome.kind === 'rejected' && (outcome.code === 'CONSENT_REQUIRED' || outcome.code === 'NOT_FOUND')) return onConsentGone();
     if (outcome.kind === 'rejected') key.current = newClientTxnId();
-    setError(outcome.kind === 'uncertain' ? 'Could not reach the lender check. Tap again.' : outcome.message);
+    setError(outcome.kind === 'uncertain' ? t('Could not reach the lender check. Tap again.') : outcome.message);
   };
   return (
     <Wrap>
-      <Card title="Confirm it's you (simulated KYC)">
-        <Row label="Name" value={user.name} />
-        <Row label="Mobile" value={maskPhone(user.phone)} />
-        <Notice tone="info" text="KYC is simulated in this demo. A real lender verifies your identity here before any limit." />
+      <Card title={t("Confirm it's you")}>
+        <Row label={t('Name')} value={user.name} />
+        <Row label={t('Mobile')} value={maskPhone(user.phone)} />
+        <Notice tone="info" text={t('KYC is simulated in this demo. A real lender verifies your identity here before any limit.')} />
         <Pressable onPress={() => setConfirmed((c) => !c)} accessibilityRole="checkbox" accessibilityState={{ checked: confirmed }}>
-          <Text style={ui.label}>{confirmed ? '☑' : '☐'} These details are mine</Text>
+          <Text style={ui.label}>{confirmed ? '☑' : '☐'} {t('These details are mine')}</Text>
         </Pressable>
         {error ? <Notice text={error} /> : null}
-        <Button label={busy ? 'Checking with the lender…' : 'Check my limit'} onPress={run} disabled={!confirmed || busy} />
+        <Button label={busy ? t('Checking with the lender…') : t('Check my limit')} onPress={run} disabled={!confirmed || busy} />
       </Card>
     </Wrap>
   );
 }
 
 function LenderResult({ assessment, onSeeOffer }: { assessment: LenderAssessment; onSeeOffer: () => void }) {
+  const { t } = useI18n();
   const offered = assessment.decision === 'APPROVED';
   const title = offered
-    ? `Lender offer: ${formatRupees(assessment.limitPaise)} Postpaid limit`
-    : assessment.decision === 'REFER' ? 'The lender needs more history' : 'Postpaid is not available right now';
+    ? t('Lender offer: {limit} Postpaid limit', { limit: formatRupees(assessment.limitPaise) })
+    : assessment.decision === 'REFER' ? t('The lender needs more history') : t('Postpaid is not available right now');
   return (
     <Wrap>
       <Card title={title}>
-        {assessment.reasons.map((r) => <Text key={r} style={ui.body}>• {r}</Text>)}
-        <Text style={ui.caption}>Simulated lender ({assessment.rulesVersion}). No real lender was contacted.</Text>
-        {offered ? <Button label="Read the Key Fact Statement" onPress={onSeeOffer} /> : null}
+        {/* reasons[0] is the 'simulated lender' header; the caption below says it */}
+        {assessment.reasons.slice(1).map((r) => <Text key={r} style={ui.body}>• {r}</Text>)}
+        <Text style={ui.caption}>{t('Simulated lender. No real lender was contacted.')}</Text>
+        {offered ? <Button label={t('Read the Key Fact Statement')} onPress={onSeeOffer} /> : null}
       </Card>
     </Wrap>
   );
@@ -304,6 +321,7 @@ function KfsStep({ offer, language, onLanguage, onActivated, onExpired, onReload
   offer: CreditOffer; language: AgentLanguage; onLanguage: (l: AgentLanguage) => void;
   onActivated: (a: PostpaidAccount) => void; onExpired: () => void; onReload: () => void;
 }) {
+  const { t } = useI18n();
   const [read, setRead] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -327,7 +345,7 @@ function KfsStep({ offer, language, onLanguage, onActivated, onExpired, onReload
     const outcome = await submitWithRetry(() => customerApi.accept(offer.id, kfs.version, key.current, session.token), { isCurrent: session.isCurrent });
     setBusy(false);
     if (outcome.kind === 'ok') return onActivated(outcome.data.account);
-    if (outcome.kind === 'uncertain') return setError('Could not confirm. Tap Accept again: you will not get two accounts.');
+    if (outcome.kind === 'uncertain') return setError(t('Could not confirm. Tap Accept again: you will not get two accounts.'));
     key.current = newClientTxnId();
     if (outcome.code === 'OFFER_EXPIRED') return setExpired(true);
     if (outcome.code === 'CONFLICT' || outcome.code === 'INVALID_STATE_TRANSITION') return onReload();
@@ -336,33 +354,33 @@ function KfsStep({ offer, language, onLanguage, onActivated, onExpired, onReload
 
   return (
     <Wrap>
-      <Card title="Key Fact Statement">
-        <Row label="Credit limit" value={formatRupees(kfs.limitPaise)} />
-        <Row label="Interest-free days" value={String(kfs.interestFreeDays)} />
-        <Row label="Annual rate" value={`${kfs.annualRatePct}%`} />
-        <Row label="Late fee" value={formatRupees(kfs.lateFeePaise)} />
-        <Row label="Processing fee" value={formatRupees(kfs.processingFeePaise)} />
-        <Row label="Lender" value={kfs.lender} />
-        <Row label="Complaints" value={kfs.grievanceContact} />
-        <Text style={ui.caption}>Version {kfs.version} · valid until {new Date(offer.expiresAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>
+      <Card title={t('Key Fact Statement')}>
+        <Row label={t('Credit limit')} value={formatRupees(kfs.limitPaise)} />
+        <Row label={t('Interest-free days')} value={String(kfs.interestFreeDays)} />
+        <Row label={t('Annual rate')} value={`${kfs.annualRatePct}%`} />
+        <Row label={t('Late fee')} value={formatRupees(kfs.lateFeePaise)} />
+        <Row label={t('Processing fee')} value={formatRupees(kfs.processingFeePaise)} />
+        <Row label={t('Lender')} value={kfs.lender} />
+        <Row label={t('Complaints')} value={kfs.grievanceContact} />
+        <Text style={ui.caption}>{t('Version')} {kfs.version} · {t('valid until')} {new Date(offer.expiresAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>
         <LanguagePills language={language} onLanguage={onLanguage} />
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <View style={{ flex: 1 }}><Button label="🔊 Read aloud" tone="secondary" onPress={() => { Speech.stop(); Speech.speak(kfsScript(kfs, language), { language: speechCode(language) }); }} /></View>
-          <View style={{ flex: 1 }}><Button label="Stop" tone="secondary" onPress={() => Speech.stop()} /></View>
+          <View style={{ flex: 1 }}><Button label={t('Read aloud')} tone="secondary" onPress={() => { Speech.stop(); Speech.speak(kfsScript(kfs, language), { language: speechCode(language) }); }} /></View>
+          <View style={{ flex: 1 }}><Button label={t('Stop')} tone="secondary" onPress={() => Speech.stop()} /></View>
         </View>
       </Card>
       {expired ? (
-        <Card title="This offer has expired">
-          <Text style={ui.body}>Offers are valid for 7 days. Run the check again for a fresh offer.</Text>
-          <Button label="Check again" onPress={onExpired} />
+        <Card title={t('This offer has expired')}>
+          <Text style={ui.body}>{t('Offers are valid for 7 days. Run the check again for a fresh offer.')}</Text>
+          <Button label={t('Check again')} onPress={onExpired} />
         </Card>
       ) : (
         <Card>
           <Pressable onPress={() => setRead((r) => !r)} accessibilityRole="checkbox" accessibilityState={{ checked: read }}>
-            <Text style={ui.label}>{read ? '☑' : '☐'} I have read and understood these terms</Text>
+            <Text style={ui.label}>{read ? '☑' : '☐'} {t('I have read and understood these terms')}</Text>
           </Pressable>
           {error ? <Notice text={error} /> : null}
-          <Button label={busy ? 'Activating…' : 'Accept and activate Postpaid'} onPress={accept} disabled={!read || busy} />
+          <Button label={busy ? t('Activating…') : t('Accept and activate Postpaid')} onPress={accept} disabled={!read || busy} />
         </Card>
       )}
     </Wrap>
