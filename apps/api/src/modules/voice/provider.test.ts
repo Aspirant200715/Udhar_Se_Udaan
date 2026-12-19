@@ -18,6 +18,7 @@ describe('SarvamSttProvider', () => {
     expect(init?.headers).toEqual({ 'api-subscription-key': 'test-key' });
     expect(init?.body).toBeInstanceOf(FormData);
     expect((init?.body as FormData).get('model')).toBe('saaras:v4');
+    expect((init?.body as FormData).get('mode')).toBe('transcribe');
     expect((init?.body as FormData).get('language_code')).toBe('hi-IN');
   });
 

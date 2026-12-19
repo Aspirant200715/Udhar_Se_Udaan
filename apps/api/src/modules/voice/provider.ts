@@ -58,6 +58,7 @@ export class SarvamSttProvider implements SttProvider {
     const form = new FormData();
     form.set('file', new Blob([Uint8Array.from(audio)], { type: mimeType }), audioFileName(mimeType));
     form.set('model', 'saaras:v4');
+    form.set('mode', 'transcribe');
     if (languageHint) form.set('language_code', languageHint);
 
     let response: Response;

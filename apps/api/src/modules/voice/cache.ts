@@ -27,7 +27,7 @@ export class TranscriptionCache {
   ): Promise<Transcription> {
     this.pruneExpired();
     const hash = createHash('sha256').update(audio).digest('hex');
-    const key = hash;
+    const key = `${hash}:${mimeType}:${languageHint ?? ''}`;
     const existing = this.entries.get(key);
     if (existing && existing.expiresAt > this.now()) return existing.promise;
 
