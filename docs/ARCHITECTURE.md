@@ -55,6 +55,8 @@ erDiagram
 
 **Balances.** Ledger rows are the source of truth. `MerchantCustomer.outstandingPaise` and `PostpaidAccount.availablePaise/outstandingPaise` are caches that change only inside the transaction that writes the underlying row. `GET /v1/ledger/consistency` (admin) recomputes from rows and reports drift.
 
+**Database safety rails (init migration).** Raw SQL CHECK constraints back up the service rules: every `amountPaise` on money rows is `> 0` (`LedgerEntry`, `RepaymentAllocation`, `PaymentAttempt`, `MerchantSettlement`, `PostpaidRepayment`); `MerchantCustomer.outstandingPaise >= 0`; `PostpaidAccount.outstandingPaise >= 0`; and `0 <= PostpaidAccount.availablePaise <= PostpaidAccount.limitPaise`. The demo seed writes directly to these tables (until the ledger service in #5/#6 exists) and recomputes cached balances from the inserted ledger rows.
+
 **Ledger integrity.** Entries are append-only. A wrong confirmed entry is fixed with `reverse` (marks it `REVERSED`, writes a linked counter entry) or an `ADJUSTMENT`. A customer dispute sets `customerAck = DISPUTED` and keeps the original. Only `CONFIRMED` + `ACKNOWLEDGED` entries count as repayment evidence for scoring.
 
 ## 4. The 11 states we never blur

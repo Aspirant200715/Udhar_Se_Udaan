@@ -1,29 +1,22 @@
-// Demo data for local dev and the pitch demo. Full seed (customers, 90 days of khata) lands in issue #1.
+// Demo data for local dev and the pitch demo: 1 merchant, 12 customers and ~90 days of khata.
 import { PrismaClient } from '@prisma/client';
+import { loadEnv } from './env';
+import { seedDemoData } from './seed-data';
+
+loadEnv();
 
 const prisma = new PrismaClient();
 
-async function main() {
-  const merchantUser = await prisma.user.upsert({
-    where: { phone: '+919900000001' },
-    update: {},
-    create: { phone: '+919900000001', role: 'MERCHANT', name: 'Ganesh Rao' },
-  });
-  await prisma.merchant.upsert({
-    where: { userId: merchantUser.id },
-    update: {},
-    create: { userId: merchantUser.id, shopName: 'Shree Ganesh Kirana', city: 'Tumakuru', qrCode: 'upi://pay?pa=ganeshkirana@demo' },
-  });
-  const customerUser = await prisma.user.upsert({
-    where: { phone: '+919900000002' },
-    update: {},
-    create: { phone: '+919900000002', role: 'CUSTOMER', name: 'Sunita Devi' },
-  });
-  await prisma.customer.upsert({
-    where: { phone: '+919900000002' },
-    update: {},
-    create: { phone: '+919900000002', name: 'Sunita Devi', userId: customerUser.id },
-  });
-}
-
-main().finally(() => prisma.$disconnect());
+seedDemoData(prisma)
+  .then((summary) => {
+    console.log(
+      `Seeded ${summary.merchantName}: ${summary.customerCount} customers, ${summary.entryCount} ledger entries ` +
+        `(${summary.repaymentCount} repayments, ${summary.allocationCount} allocations). ` +
+        `Demo login: ${summary.merchantPhone} (merchant), ${summary.demoCustomer.phone} (customer).`,
+    );
+  })
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());
