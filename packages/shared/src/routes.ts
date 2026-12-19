@@ -163,6 +163,10 @@ export const ROUTES: RouteDef[] = [
 export function routeErrors(r: RouteDef): ErrorCode[] {
   const codes = new Set<ErrorCode>(r.errors ?? []);
   if (r.body || r.query || r.params || r.idempotent) codes.add('VALIDATION_FAILED');
+  if (r.body) {
+    codes.add('PAYLOAD_TOO_LARGE');
+    codes.add('UNSUPPORTED_MEDIA_TYPE');
+  }
   if (r.caller !== 'public') {
     codes.add('UNAUTHENTICATED');
     codes.add('FORBIDDEN');

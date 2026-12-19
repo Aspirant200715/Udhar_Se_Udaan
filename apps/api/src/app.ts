@@ -2,7 +2,7 @@ import Fastify from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
-import { API_BODY_LIMIT_BYTES, REQUEST_ID_HEADER } from '@udaan/shared';
+import { API_BODY_LIMIT_BYTES, ERROR_HTTP_STATUS, REQUEST_ID_HEADER } from '@udaan/shared';
 import { getConfig } from './lib/config';
 import { AppError } from './lib/errors';
 import { prisma } from './lib/db';
@@ -39,8 +39,11 @@ export function buildApp(opts: BuildAppOptions = {}) {
     }
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status >= 400 && status < 500) {
-      // Fastify's own client errors, e.g. malformed JSON or body over the size limit.
-      return reply.status(status).send({ ok: false, error: { code: 'VALIDATION_FAILED', message: (err as Error).message }, requestId: req.id });
+      // Fastify's own client errors. Map them to a code whose documented status matches the one we send.
+      const code = status === 413 ? 'PAYLOAD_TOO_LARGE' : status === 415 ? 'UNSUPPORTED_MEDIA_TYPE' : 'VALIDATION_FAILED';
+      return reply
+        .status(ERROR_HTTP_STATUS[code])
+        .send({ ok: false, error: { code, message: (err as Error).message }, requestId: req.id });
     }
     req.log.error(err);
     return reply.status(500).send({ ok: false, error: { code: 'INTERNAL', message: 'Something went wrong' }, requestId: req.id });

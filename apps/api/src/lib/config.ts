@@ -13,7 +13,12 @@ const Env = z
     DEV_OTP: z.string().regex(/^\d{6}$/).default('123456'),
     OTP_TTL_SECONDS: z.coerce.number().int().positive().default(300),
     OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+    /** OTP requests one phone number may make per minute. */
     OTP_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(5),
+    /** OTP request + verify calls one IP may make per minute, across all phone numbers. */
+    OTP_RATE_LIMIT_PER_IP_PER_MINUTE: z.coerce.number().int().positive().default(20),
+    /** Upper bound on pending OTP challenges held in memory. */
+    OTP_MAX_PENDING: z.coerce.number().int().positive().default(10_000),
   })
   .refine((e) => e.NODE_ENV !== 'production' || e.JWT_SECRET !== DEV_JWT_SECRET, {
     path: ['JWT_SECRET'],

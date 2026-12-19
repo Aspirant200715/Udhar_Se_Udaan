@@ -1,7 +1,9 @@
 import jwt from 'jsonwebtoken';
+import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../lib/errors';
 import { signToken, verifyToken, type AuthContext } from '../lib/jwt';
+import { checkResponse } from '../lib/response-check';
 import { OtpStore } from '../modules/auth/otp-store';
 
 const SECRET = 'unit-test-secret-0123456789';
@@ -59,7 +61,8 @@ describe('JWT', () => {
 
 describe('OtpStore', () => {
   const phone = '+919900000099';
-  const make = (now: { t: number }) => new OtpStore({ code: '123456', ttlSeconds: 300, maxAttempts: 3, now: () => now.t });
+  const make = (now: { t: number }, over: Partial<{ perPhonePerMinute: number; maxPending: number }> = {}) =>
+    new OtpStore({ code: '123456', ttlSeconds: 300, maxAttempts: 3, perPhonePerMinute: 5, maxPending: 100, ...over, now: () => now.t });
 
   it('needs a request before verify', () => {
     expect(code(() => make({ t: 0 }).verify(phone, '123456'))).toMatch(/not requested/);
@@ -87,10 +90,61 @@ describe('OtpStore', () => {
     expect(code(() => store.verify(phone, '123456'))).toMatch(/expired/);
   });
 
+  it('limits requests per phone per minute, then allows again', () => {
+    const clock = { t: 0 };
+    const store = make(clock, { perPhonePerMinute: 2 });
+    store.issue(phone);
+    store.issue(phone);
+    expect(code(() => store.issue(phone))).toMatch(/^RATE_LIMITED/);
+    clock.t = 60_001;
+    expect(code(() => store.issue(phone))).toBe('no error');
+  });
+
+  it('caps pending challenges and frees space once old ones expire', () => {
+    const clock = { t: 0 };
+    const store = make(clock, { maxPending: 2 });
+    store.issue('+919900000001');
+    store.issue('+919900000002');
+    expect(code(() => store.issue('+919900000003'))).toMatch(/^RATE_LIMITED: Too many pending/);
+    // An existing phone can still re-request while full.
+    expect(code(() => store.issue('+919900000001'))).toBe('no error');
+    clock.t = 300_001;
+    expect(code(() => store.issue('+919900000003'))).toBe('no error');
+    expect(store.size).toBe(1);
+  });
+
   it('keeps challenges per phone', () => {
     const store = make({ t: 0 });
     store.issue(phone);
     expect(code(() => store.verify('+919900000098', '123456'))).toMatch(/not requested/);
     expect(code(() => store.verify(phone, '123456'))).toBe('no error');
+  });
+});
+
+describe('response check', () => {
+  const schema = z.object({
+    id: z.string(),
+    items: z.array(z.object({ amountPaise: z.number().int() })),
+    settlement: z.object({ status: z.string() }).nullable(),
+  });
+  const good = { id: 'p1', items: [{ amountPaise: 100 }], settlement: null };
+
+  it('accepts exactly the contract shape', () => {
+    expect(checkResponse(schema, good, true).success).toBe(true);
+  });
+
+  it('rejects unexpected fields at any depth when strict', () => {
+    expect(checkResponse(schema, { ...good, passwordHash: 'x' }, true).success).toBe(false);
+    expect(checkResponse(schema, { ...good, items: [{ amountPaise: 1, internal: true }] }, true).success).toBe(false);
+    expect(checkResponse(schema, { ...good, settlement: { status: 'SETTLED', secret: 1 } }, true).success).toBe(false);
+  });
+
+  it('strips unexpected fields when lenient (production) so they are never sent', () => {
+    const r = checkResponse(schema, { ...good, passwordHash: 'x', items: [{ amountPaise: 1, internal: true }] }, false);
+    expect(r.success && r.data).toEqual({ id: 'p1', items: [{ amountPaise: 1 }], settlement: null });
+  });
+
+  it('still rejects a wrong shape when lenient', () => {
+    expect(checkResponse(schema, { id: 'p1' }, false).success).toBe(false);
   });
 });

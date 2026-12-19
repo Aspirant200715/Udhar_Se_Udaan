@@ -18,11 +18,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: npm }
-      - run: npm install --workspace packages/shared --workspace apps/api
+      - run: npm ci
       - run: npx -w apps/api prisma validate
       - run: npx -w apps/api prisma generate
       - run: npx -w apps/api prisma migrate deploy
       - run: npm run db:seed -w apps/api
       - run: npm run openapi:check -w packages/shared
-      - run: npm run typecheck -w packages/shared -w apps/api
+      - run: npm run typecheck --workspaces
       - run: npm test -w packages/shared -w apps/api

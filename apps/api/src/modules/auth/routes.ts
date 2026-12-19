@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import { getConfig } from '../../lib/config';
 import { signToken } from '../../lib/jwt';
 import { contract, route } from '../../lib/route';
@@ -12,21 +12,26 @@ const RESEND_AFTER_SECONDS = 30;
 
 export type AuthModuleOptions = { otpStore?: OtpStore };
 
-/** Rate-limit per phone number (falls back to IP when the body has none). */
-const perPhone = (req: FastifyRequest) => {
-  const phone = (req.body as { phone?: unknown } | undefined)?.phone;
-  return typeof phone === 'string' ? `otp:${phone}` : `otp-ip:${req.ip}`;
-};
-
 const routes: FastifyPluginAsync<AuthModuleOptions> = async (app, opts) => {
   const cfg = getConfig();
   const store =
-    opts.otpStore ?? new OtpStore({ code: cfg.DEV_OTP, ttlSeconds: cfg.OTP_TTL_SECONDS, maxAttempts: cfg.OTP_MAX_ATTEMPTS });
+    opts.otpStore ??
+    new OtpStore({
+      code: cfg.DEV_OTP,
+      ttlSeconds: cfg.OTP_TTL_SECONDS,
+      maxAttempts: cfg.OTP_MAX_ATTEMPTS,
+      perPhonePerMinute: cfg.OTP_RATE_LIMIT_PER_MINUTE,
+      maxPending: cfg.OTP_MAX_PENDING,
+    });
   const sweeper = setInterval(() => store.sweep(), 60_000);
   sweeper.unref();
   app.addHook('onClose', async () => clearInterval(sweeper));
 
-  const rateLimit = { rateLimit: { max: cfg.OTP_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute', keyGenerator: perPhone } };
+  // Two layers: this per-IP cap covers both routes (so cycling phone numbers or guessing OTPs across
+  // numbers is bounded), and OtpStore limits requests per phone and caps pending challenges.
+  const rateLimit = {
+    rateLimit: { max: cfg.OTP_RATE_LIMIT_PER_IP_PER_MINUTE, timeWindow: '1 minute', keyGenerator: (req: { ip: string }) => `otp-ip:${req.ip}` },
+  };
 
   route(
     app,

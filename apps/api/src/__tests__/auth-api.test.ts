@@ -2,10 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { Writable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import jwt from 'jsonwebtoken';
+import { z } from 'zod';
+import type { RouteDef } from '@udaan/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../app';
 import { getConfig } from '../lib/config';
 import { requireAuth, requireMerchantCustomer, requireRole } from '../lib/auth';
+import { route } from '../lib/route';
 import { prisma } from '../lib/db';
 import { loginWithPhone } from '../modules/auth/service';
 import { hasDatabase } from './test-db';
@@ -60,6 +63,13 @@ describe.skipIf(!hasDatabase)('auth API', () => {
     // Probe routes standing in for the khata routes of #5, so the guards are tested end to end.
     app.get('/test/khata/:id', { preHandler: [requireAuth, requireMerchantCustomer((r) => (r.params as { id: string }).id)] }, async () => ({ ok: true }));
     app.get('/test/merchant-only', { preHandler: [requireAuth, requireRole('MERCHANT')] }, async () => ({ ok: true }));
+    // A contract route whose handler leaks an extra field, to prove route() catches it.
+    const leaky: RouteDef = {
+      method: 'GET', path: '/test/leaky', summary: 'test', owner: 'Aspirant200715', issue: 3, caller: 'public',
+      idempotent: false, response: z.object({ id: z.string(), nested: z.object({ ok: z.boolean() }) }),
+    };
+    route(app, leaky, async () => ({ id: 'x', nested: { ok: true, internal: 'leak' } }) as never);
+    route(app, { ...leaky, path: '/test/clean' }, async () => ({ id: 'x', nested: { ok: true } }));
     await app.ready();
   }, TIMEOUT);
 
@@ -72,7 +82,11 @@ describe.skipIf(!hasDatabase)('auth API', () => {
     await prisma.user.deleteMany({ where: { phone: { in: phones } } });
   }, TIMEOUT);
 
-  const post = (url: string, payload: Record<string, unknown>) => app.inject({ method: 'POST', url, payload });
+  // Each call gets its own client IP unless one is given, so the per-IP OTP cap only bites where a test means it to.
+  let ipSeq = 0;
+  const nextIp = () => `10.${(ipSeq >> 8) & 255}.${ipSeq++ & 255}.1`;
+  const post = (url: string, payload: Record<string, unknown>, ip = nextIp()) =>
+    app.inject({ method: 'POST', url, payload, remoteAddress: ip });
   const get = (url: string, token?: string) =>
     app.inject({ method: 'GET', url, headers: token ? { authorization: `Bearer ${token}` } : {} });
 
@@ -161,7 +175,7 @@ describe.skipIf(!hasDatabase)('auth API', () => {
     expect((await get('/test/merchant-only', c.token)).statusCode).toBe(403);
   });
 
-  it('rate-limits OTP requests per phone number', async () => {
+  it('rate-limits OTP requests per phone number, from any IP', async () => {
     const max = getConfig().OTP_RATE_LIMIT_PER_MINUTE;
     for (let i = 0; i < max; i++) expect((await post('/v1/auth/otp/request', { phone: P.limited })).statusCode).toBe(200);
     const blocked = await post('/v1/auth/otp/request', { phone: P.limited });
@@ -169,6 +183,40 @@ describe.skipIf(!hasDatabase)('auth API', () => {
     expect(blocked.json()).toMatchObject({ ok: false, error: { code: 'RATE_LIMITED' } });
     // A different number is not affected.
     expect((await post('/v1/auth/otp/request', { phone: P.unknown })).statusCode).toBe(200);
+  });
+
+  it('caps OTP calls per IP even when the phone number changes every time', async () => {
+    const max = getConfig().OTP_RATE_LIMIT_PER_IP_PER_MINUTE;
+    const ip = '10.250.250.250';
+    for (let i = 0; i < max; i++) {
+      expect((await post('/v1/auth/otp/request', { phone: phone(20 + i) }, ip)).statusCode).toBe(200);
+    }
+    const blocked = await post('/v1/auth/otp/request', { phone: phone(20 + max) }, ip);
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.json()).toMatchObject({ ok: false, error: { code: 'RATE_LIMITED' } });
+  });
+
+  it('maps body-size, content-type and malformed JSON errors to codes that match the HTTP status', async () => {
+    const big = await app.inject({ method: 'POST', url: '/v1/auth/otp/request', payload: { phone: 'x'.repeat(1_100_000) }, remoteAddress: nextIp() });
+    expect(big.statusCode).toBe(413);
+    expect(big.json()).toMatchObject({ ok: false, error: { code: 'PAYLOAD_TOO_LARGE' } });
+
+    const text = await app.inject({ method: 'POST', url: '/v1/auth/otp/request', payload: 'phone', headers: { 'content-type': 'text/csv' }, remoteAddress: nextIp() });
+    expect(text.statusCode).toBe(415);
+    expect(text.json()).toMatchObject({ ok: false, error: { code: 'UNSUPPORTED_MEDIA_TYPE' } });
+
+    const broken = await app.inject({ method: 'POST', url: '/v1/auth/otp/request', payload: '{"phone":', headers: { 'content-type': 'application/json' }, remoteAddress: nextIp() });
+    expect(broken.statusCode).toBe(400);
+    expect(broken.json()).toMatchObject({ ok: false, error: { code: 'VALIDATION_FAILED' } });
+  });
+
+  it('fails a route whose response has fields the contract does not', async () => {
+    const leaky = await get('/test/leaky');
+    expect(leaky.statusCode).toBe(500);
+    expect(leaky.json()).toMatchObject({ ok: false, error: { code: 'INTERNAL' } });
+    const clean = await get('/test/clean');
+    expect(clean.statusCode).toBe(200);
+    expect(clean.json()).toMatchObject({ ok: true, data: { id: 'x', nested: { ok: true } } });
   });
 
   it('never writes OTPs or tokens to the logs', async () => {
