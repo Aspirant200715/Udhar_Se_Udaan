@@ -210,7 +210,7 @@ function PayScreen({ ownerUserId, qr, onPending, onCancel }: {
         <Card title={t('Pay {shop}', { shop: payee.shopName })}>
           <Text style={ui.caption}>{t('Verified shop for this QR. Check the name before you pay.')}</Text>
           <Text style={ui.label}>{t('Amount (₹)')}</Text>
-          <TextInput autoFocus value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" placeholder="0" style={[ui.input, { fontSize: 24 }]} accessibilityLabel={t('Amount in rupees')} />
+          <TextInput autoFocus value={amountText} onChangeText={setAmountText} returnKeyType="done" onSubmitEditing={() => { if (amountPaise && !saving) void confirm(); }} keyboardType="decimal-pad" placeholder="0" style={[ui.input, { fontSize: 24 }]} accessibilityLabel={t('Amount in rupees')} />
           {amountText && !amountPaise ? <Notice text={t('Enter an amount like 120 or 120.50.')} /> : null}
           <Button
             label={amountPaise ? t('Pay {amount} to {shop}', { amount: formatRupees(amountPaise), shop: payee.shopName }) : t('Pay')}
@@ -249,7 +249,7 @@ function RepayScreen({ ownerUserId, account, onPending, onCancel }: {
       <Card title={t('Repay Postpaid')}>
         <Row label={t('You owe')} value={formatRupees(account.outstandingPaise)} />
         <Text style={ui.label}>{t('Amount (₹)')}</Text>
-        <TextInput value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" style={[ui.input, { fontSize: 24 }]} accessibilityLabel={t('Repayment amount in rupees')} />
+        <TextInput value={amountText} onChangeText={setAmountText} returnKeyType="done" onSubmitEditing={() => { if (amountPaise && !tooMuch && !saving) void confirm(); }} keyboardType="decimal-pad" style={[ui.input, { fontSize: 24 }]} accessibilityLabel={t('Repayment amount in rupees')} />
         {tooMuch ? <Notice text={t('That is more than you owe ({amount}).', { amount: formatRupees(account.outstandingPaise) })} /> : null}
         <Text style={ui.caption}>{t('Demo: repayment is simulated; no money moves.')}</Text>
         <Button label={amountPaise ? t('Repay {amount}', { amount: formatRupees(amountPaise) }) : t('Repay')} onPress={confirm} disabled={!amountPaise || tooMuch || saving} />
