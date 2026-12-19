@@ -3390,6 +3390,80 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
+  /v1/payments/{id}/reverse:
+    post:
+      operationId: postPaymentsByIdReverse
+      summary: Void an authorized payment and release the credit (duplicate calls are no-ops)
+      description: "Internal simulation hook, ADMIN role only. Never called by the app. Owner: @Aspirant200715, issue #13."
+      tags:
+        - payments
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            description: UUID
+          required: true
+          description: UUID
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/PaymentAttempt"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: INVALID_STATE_TRANSITION
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
   /v1/merchants/me/payments:
     get:
       operationId: getMerchantsMePayments

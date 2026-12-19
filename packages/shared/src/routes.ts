@@ -157,6 +157,7 @@ export const ROUTES: RouteDef[] = [
   { method: 'POST', path: '/v1/payments', summary: 'Pay a merchant QR from the Postpaid line', owner: A, issue: 13, caller: 'customer', idempotent: true, body: CreatePaymentBody, response: PaymentAttemptSchema, errors: ['NOT_FOUND', 'INSUFFICIENT_CREDIT', 'INVALID_STATE_TRANSITION'] },
   { method: 'GET', path: '/v1/payments/:id', summary: 'Payment status, used to reconcile after a timeout', owner: A, issue: 13, caller: 'merchant_or_customer', access: 'Customer JWT for payments they made, or merchant JWT for payments they received.', idempotent: false, params: IdParams, response: PaymentWithSettlement, errors: ['NOT_FOUND'] },
   { method: 'POST', path: '/v1/payments/:id/settle', summary: 'Simulated merchant settlement (duplicate calls are no-ops)', owner: A, issue: 13, caller: 'internal', idempotent: false, params: IdParams, response: MerchantSettlementSchema, errors: ['NOT_FOUND', 'INVALID_STATE_TRANSITION'] },
+  { method: 'POST', path: '/v1/payments/:id/reverse', summary: 'Void an authorized payment and release the credit (duplicate calls are no-ops)', owner: A, issue: 13, caller: 'internal', idempotent: false, params: IdParams, response: PaymentAttemptSchema, errors: ['NOT_FOUND', 'INVALID_STATE_TRANSITION'] },
   { method: 'GET', path: '/v1/merchants/me/payments', summary: 'Postpaid payments received and their settlement', owner: A, issue: 13, caller: 'merchant', idempotent: false, query: PageQuery, response: page(PaymentWithSettlement) },
 ];
 

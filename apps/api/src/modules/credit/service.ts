@@ -126,7 +126,7 @@ export function toOffer(row: OfferRow, now = new Date()): CreditOffer {
   };
 }
 
-export function toAccount(row: AccountRow): PostpaidAccount {
+export function toAccount(row: AccountRow, dueDate: Date | null): PostpaidAccount {
   return {
     id: row.id,
     customerId: row.customerId,
@@ -134,7 +134,43 @@ export function toAccount(row: AccountRow): PostpaidAccount {
     limitPaise: row.limitPaise,
     availablePaise: row.availablePaise,
     outstandingPaise: row.outstandingPaise,
-    // shortcut: billing cycles arrive with payments (#13); until then nothing is due.
-    dueDate: null,
+    dueDate: dueDate?.toISOString() ?? null,
   };
+}
+
+/**
+ * Repayments clear the oldest purchases first; the bill is due `interestFreeDays` after the oldest
+ * purchase that is not fully repaid. Nothing outstanding → no due date.
+ */
+export function computeDueDate(
+  purchases: Array<{ amountPaise: number; createdAt: Date }>,
+  repaidPaise: number,
+  interestFreeDays: number,
+): Date | null {
+  let credit = repaidPaise;
+  for (const purchase of [...purchases].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
+    if (credit >= purchase.amountPaise) {
+      credit -= purchase.amountPaise;
+      continue;
+    }
+    return new Date(purchase.createdAt.getTime() + interestFreeDays * DAY_MS);
+  }
+  return null;
+}
+
+/** The account as the API shows it, with its due date. Pass the transaction when inside one. */
+export async function accountView(client: Pick<Tx, 'postpaidAccount'>, accountId: string): Promise<PostpaidAccount> {
+  const account = await client.postpaidAccount.findUniqueOrThrow({
+    where: { id: accountId },
+    include: {
+      offer: { select: { kfs: true } },
+      payments: { where: { status: { in: ['AUTHORIZED', 'SETTLED'] } }, select: { amountPaise: true, createdAt: true } },
+      repayments: { select: { amountPaise: true } },
+    },
+  });
+  const repaid = account.repayments.reduce((sum, r) => sum + r.amountPaise, 0);
+  const dueDate = account.outstandingPaise > 0
+    ? computeDueDate(account.payments, repaid, (account.offer.kfs as KFS).interestFreeDays)
+    : null;
+  return toAccount(account, dueDate);
 }

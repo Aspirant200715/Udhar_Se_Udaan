@@ -32,9 +32,10 @@ Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, messag
 | GET `/v1/credit/offers` | customer | offers with KFS | Aspirant |
 | POST `/v1/credit/offers/:id/accept` 🔑 | customer | `OFFER_EXPIRED` if late; creates `PostpaidAccount` atomically | Aspirant |
 | GET `/v1/credit/account` | customer | limit, available, outstanding, due date | Aspirant |
-| POST `/v1/payments` 🔑 | customer | `{ merchantQr, amountPaise, clientTxnId }` → `PaymentAttempt` | Aspirant |
+| POST `/v1/payments` 🔑 | customer | `{ merchantQr, amountPaise, clientTxnId }` → `PaymentAttempt` (`AUTHORIZED`, or `FAILED` with `failureReason`) | Aspirant |
 | GET `/v1/payments/:id` | customer (own) / merchant (own) | used to reconcile after a timeout | Aspirant |
 | POST `/v1/payments/:id/settle` | internal | simulated settlement; duplicate call is a no-op | Aspirant |
+| POST `/v1/payments/:id/reverse` | internal | void an `AUTHORIZED` payment and release the credit; repeat call is a no-op | Aspirant |
 | POST `/v1/credit/account/repayments` 🔑 | customer | Postpaid repayment | Aspirant |
 | GET `/v1/merchants/me/payments` | merchant | Postpaid payments received + settlement status | Aspirant |
 | GET `/v1/ledger/consistency` | admin | recompute khata and Postpaid account balances from source rows; report drift | Karthikeya |

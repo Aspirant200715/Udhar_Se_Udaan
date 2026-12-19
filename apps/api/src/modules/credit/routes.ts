@@ -6,7 +6,7 @@ import { authOf } from '../../lib/auth';
 import { prisma } from '../../lib/db';
 import { AppError } from '../../lib/errors';
 import { contract, route } from '../../lib/route';
-import { startOfferExpiry, toAccount, toOffer } from './service';
+import { accountView, startOfferExpiry, toOffer } from './service';
 
 // Owner: @Aspirant200715 · Issue #12
 // Credit offers, KFS, atomic Postpaid activation.
@@ -70,13 +70,13 @@ const routes: FastifyPluginAsync = async (app) => {
     await audit(tx, 'POSTPAID_ACTIVATED', { type: 'PostpaidAccount', id: account.id }, {
       offerId: offer.id, limitPaise: account.limitPaise,
     }, req);
-    return { offer: toOffer(acceptedOffer), account: toAccount(account) };
+    return { offer: toOffer(acceptedOffer), account: await accountView(tx, account.id) };
   });
 
   route(app, contract('GET', '/v1/credit/account'), async ({ req }) => {
-    const account = await prisma.postpaidAccount.findUnique({ where: { customerId: customerIdOf(req) } });
+    const account = await prisma.postpaidAccount.findUnique({ where: { customerId: customerIdOf(req) }, select: { id: true } });
     if (!account) throw new AppError('NOT_FOUND', 'No Postpaid account yet');
-    return toAccount(account);
+    return accountView(prisma, account.id);
   });
 };
 
