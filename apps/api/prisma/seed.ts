@@ -1,13 +1,13 @@
 // Demo data for local dev and the pitch demo: 1 merchant, 12 customers and ~90 days of khata.
 import { PrismaClient } from '@prisma/client';
 import { loadEnv } from './env';
-import { seedDemoData } from './seed-data';
+import { resetDemoData } from './seed-data';
 
 loadEnv();
 
 const prisma = new PrismaClient();
 
-seedDemoData(prisma)
+resetDemoData(prisma)
   .then((summary) => {
     console.log(
       `Seeded ${summary.merchantName}: ${summary.customerCount} customers, ${summary.entryCount} ledger entries ` +
