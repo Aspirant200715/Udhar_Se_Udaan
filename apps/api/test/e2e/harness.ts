@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { IDEMPOTENCY_HEADER } from '@udaan/shared';
-import { DEMO_PROFILES, seedDemoData } from '../../prisma/seed-data';
+import { DEMO_PROFILES, resetDemoData } from '../../prisma/seed-data';
 import { buildApp } from '../../src/app';
 import { getConfig } from '../../src/lib/config';
 import { prisma } from '../../src/lib/db';
@@ -16,25 +16,7 @@ export type Actor = { token: string; userId: string; customerId?: string; mercha
  * accounts or payments. Each E2E file runs it before and after, so the next suite starts clean.
  */
 export async function resetDemo() {
-  // Ledger rows the suites added to demo khatas (seed rows are recreated by the seed below).
-  const added = { merchantCustomer: { customer: { phone: { in: DEMO_PROFILES.map((p) => p.phone) } } }, NOT: { clientTxnId: { startsWith: 'seed-' } } };
-  const addedIds = (await prisma.ledgerEntry.findMany({ where: added, select: { id: true } })).map((e) => e.id);
-  await prisma.repaymentAllocation.deleteMany({ where: { OR: [{ repaymentEntryId: { in: addedIds } }, { udhaarEntryId: { in: addedIds } }] } });
-  await prisma.ledgerEntry.updateMany({ where: { reversesEntryId: { in: addedIds } }, data: { reversesEntryId: null } });
-  await prisma.ledgerEntry.deleteMany({ where: { id: { in: addedIds } } });
-  const seeded = await seedDemoData(prisma);
-  const customers = await prisma.customer.findMany({ where: { phone: { in: DEMO_PROFILES.map((p) => p.phone) } }, select: { id: true } });
-  const customerIds = customers.map((c) => c.id);
-  const accounts = await prisma.postpaidAccount.findMany({ where: { customerId: { in: customerIds } }, select: { id: true } });
-  const accountIds = accounts.map((a) => a.id);
-  await prisma.merchantSettlement.deleteMany({ where: { payment: { accountId: { in: accountIds } } } });
-  await prisma.paymentAttempt.deleteMany({ where: { accountId: { in: accountIds } } });
-  await prisma.postpaidRepayment.deleteMany({ where: { accountId: { in: accountIds } } });
-  await prisma.postpaidAccount.deleteMany({ where: { id: { in: accountIds } } });
-  await prisma.creditOffer.deleteMany({ where: { customerId: { in: customerIds } } });
-  await prisma.lenderAssessment.deleteMany({ where: { customerId: { in: customerIds } } });
-  await prisma.consentRecord.deleteMany({ where: { customerId: { in: customerIds } } });
-  return seeded;
+  return resetDemoData(prisma);
 }
 
 /** The API exactly as it runs, plus one test hook that drops a response after the server committed. */

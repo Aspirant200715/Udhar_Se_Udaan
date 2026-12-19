@@ -695,3 +695,40 @@ export async function seedDemoData(client: PrismaClient, options: { now?: Date }
     { timeout: 60_000, maxWait: 10_000 },
   );
 }
+
+/**
+ * The demo exactly as first seeded: removes everything people did with the demo accounts (extra
+ * ledger entries, khatas added to the demo shop, consent, offers, Postpaid accounts and payments),
+ * then re-seeds. Used by `npm run seed` (so a Render redeploy resets the public demo) and the E2E suites.
+ */
+export async function resetDemoData(client: PrismaClient): Promise<SeedSummary> {
+  const phones = DEMO_PROFILES.map((p) => p.phone);
+  const shop = await client.merchant.findFirst({ where: { user: { phone: DEMO_MERCHANT_PHONE } }, select: { id: true } });
+  // Khatas people added to the demo shop for customers outside the demo set.
+  const extraKhatas = shop
+    ? (await client.merchantCustomer.findMany({ where: { merchantId: shop.id, customer: { phone: { notIn: phones } } }, select: { id: true } })).map((k) => k.id)
+    : [];
+  const added = {
+    OR: [
+      { merchantCustomer: { customer: { phone: { in: phones } } }, NOT: { clientTxnId: { startsWith: 'seed-' } } },
+      { merchantCustomerId: { in: extraKhatas } },
+    ],
+  };
+  const addedIds = (await client.ledgerEntry.findMany({ where: added, select: { id: true } })).map((e) => e.id);
+  await client.repaymentAllocation.deleteMany({ where: { OR: [{ repaymentEntryId: { in: addedIds } }, { udhaarEntryId: { in: addedIds } }] } });
+  await client.ledgerEntry.updateMany({ where: { reversesEntryId: { in: addedIds } }, data: { reversesEntryId: null } });
+  await client.ledgerEntry.deleteMany({ where: { id: { in: addedIds } } });
+  await client.creditAssessment.deleteMany({ where: { merchantCustomerId: { in: extraKhatas } } });
+  await client.merchantCustomer.deleteMany({ where: { id: { in: extraKhatas } } });
+
+  const customerIds = (await client.customer.findMany({ where: { phone: { in: phones } }, select: { id: true } })).map((c) => c.id);
+  const accountIds = (await client.postpaidAccount.findMany({ where: { customerId: { in: customerIds } }, select: { id: true } })).map((a) => a.id);
+  await client.merchantSettlement.deleteMany({ where: { payment: { accountId: { in: accountIds } } } });
+  await client.paymentAttempt.deleteMany({ where: { accountId: { in: accountIds } } });
+  await client.postpaidRepayment.deleteMany({ where: { accountId: { in: accountIds } } });
+  await client.postpaidAccount.deleteMany({ where: { id: { in: accountIds } } });
+  await client.creditOffer.deleteMany({ where: { customerId: { in: customerIds } } });
+  await client.lenderAssessment.deleteMany({ where: { customerId: { in: customerIds } } });
+  await client.consentRecord.deleteMany({ where: { customerId: { in: customerIds } } });
+  return seedDemoData(client);
+}
