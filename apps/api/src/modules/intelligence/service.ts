@@ -4,7 +4,7 @@ import { prisma } from '../../lib/db';
 import { AppError } from '../../lib/errors';
 import { MODEL_VERSION, scoreEntries, type AssessmentEntry, type RepaymentFeatures } from './score';
 
-const assessmentInclude = {
+export const assessmentInclude = {
   reversedBy: { select: { id: true } },
   allocationsAsRepayment: { select: { udhaarEntryId: true, amountPaise: true } },
 } satisfies Prisma.LedgerEntryInclude;

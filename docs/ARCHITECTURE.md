@@ -139,6 +139,14 @@ Draft entries and offline-created customers are stored in the merchant app's SQL
 - Every route except `/health` and `/v1/auth/*` requires a JWT (HS256 only, issuer/audience checked). Guards (`apps/api/src/lib/auth.ts`): `requireAuth` and `requireRole(...)` (applied automatically from the route's `caller`), plus `assertKhataAccess(authOf(req), id)` / `requireMerchantCustomer(idOf)` for khata ownership: a merchant can only touch `MerchantCustomer` rows with its `merchantId`, a customer only rows with its own `customerId`. Enforced in the API, not just in the app.
 - Customers can never write lender assessments or approve offers; those run through internal service calls (simulation), not public endpoints.
 - Lender reads of khata data check for a `GRANTED` consent and write a `LENDER_DATA_READ` audit row. Revoking consent blocks new assessments immediately.
+- **Consent** (`apps/api/src/modules/consent`): `POST /v1/consent` needs a fresh OTP from `/v1/auth/otp/request` for the customer's own phone. Login and consent share one `OtpStore`, so a code is consumed once. A wrong OTP returns `VALIDATION_FAILED`, not `UNAUTHENTICATED`, so the app doesn't sign the customer out. A customer has at most one `GRANTED` consent per purpose: a new grant takes a `Customer` row lock and revokes the old one (`reason: SUPERSEDED`). Revoke is safe to repeat and keeps the first `revokedAt`. Another customer's consent id returns `NOT_FOUND`.
+- **Simulated lender assessment** (`POST /v1/consent/assessments`): the handler locks the consent row (`FOR UPDATE`), re-reads it, and requires `GRANTED`, purpose `LENDER_DATA_SHARE` and scopes `KHATA_SUMMARY` + `REPAYMENT_HISTORY` (otherwise `CONSENT_REQUIRED`). In the same transaction it reads the features of every khata the customer has (all shops), writes the `LenderAssessment` and the `LENDER_DATA_READ` audit row. A concurrent revoke waits for that commit, and any assessment starting after the revoke sees `REVOKED`. The rules are deterministic (`simulated-lender-v1` in `consent/lender.ts`):
+  - fewer than 3 repaid tabs → `REFER`
+  - a tab unpaid for more than 60 days, or under 60% of tabs cleared within 30 days → `DECLINED`
+  - more than 2 disputes → `REFER`
+  - otherwise `APPROVED` with a ₹250–₹1,000 limit built from listed bonuses
+
+  The request body carries only `consentId`, so the client can't set the decision or the limit.
 - Zod validation on every body, 1 MB body limit, rate limit on auth and voice routes, logs redact tokens, OTPs and phone numbers. Secrets only from env (`.env.example`).
 - Scoring never uses gender, caste, religion or similar. Thin history gives `INSUFFICIENT_EVIDENCE`, not a low score.
 

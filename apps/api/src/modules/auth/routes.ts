@@ -12,17 +12,21 @@ const RESEND_AFTER_SECONDS = 30;
 
 export type AuthModuleOptions = { otpStore?: OtpStore };
 
+/** One store per app: login and consent (#11) verify OTPs against the same challenges. */
+export function createOtpStore(): OtpStore {
+  const cfg = getConfig();
+  return new OtpStore({
+    code: cfg.DEV_OTP,
+    ttlSeconds: cfg.OTP_TTL_SECONDS,
+    maxAttempts: cfg.OTP_MAX_ATTEMPTS,
+    perPhonePerMinute: cfg.OTP_RATE_LIMIT_PER_MINUTE,
+    maxPending: cfg.OTP_MAX_PENDING,
+  });
+}
+
 const routes: FastifyPluginAsync<AuthModuleOptions> = async (app, opts) => {
   const cfg = getConfig();
-  const store =
-    opts.otpStore ??
-    new OtpStore({
-      code: cfg.DEV_OTP,
-      ttlSeconds: cfg.OTP_TTL_SECONDS,
-      maxAttempts: cfg.OTP_MAX_ATTEMPTS,
-      perPhonePerMinute: cfg.OTP_RATE_LIMIT_PER_MINUTE,
-      maxPending: cfg.OTP_MAX_PENDING,
-    });
+  const store = opts.otpStore ?? createOtpStore();
   const sweeper = setInterval(() => store.sweep(), 60_000);
   sweeper.unref();
   app.addHook('onClose', async () => clearInterval(sweeper));
