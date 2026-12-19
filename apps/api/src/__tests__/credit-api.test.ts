@@ -182,8 +182,8 @@ describe.skipIf(!hasDatabase)('credit offers and Postpaid activation API', () =>
     // Age only this customer's offers, so the job never touches other test files' data.
     await prisma.creditOffer.updateMany({ where: { customerId: who.id }, data: { expiresAt: new Date(Date.now() - DAY_MS) } });
     await expireOffers();
-    const rows = await prisma.creditOffer.findMany({ where: { customerId: who.id }, orderBy: { expiresAt: 'asc' } });
-    expect(rows.map((r) => r.status)).toEqual(['ACCEPTED', 'EXPIRED']);
+    const status = async (id: string) => (await prisma.creditOffer.findUniqueOrThrow({ where: { id } })).status;
+    expect([await status(offers[0]!.id), await status(offers[1]!.id)]).toEqual(['ACCEPTED', 'EXPIRED']);
   }, TIMEOUT);
 
   it('never leaves an open offer for a customer whose account activated during a concurrent approval', async () => {

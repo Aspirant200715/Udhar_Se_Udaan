@@ -3119,7 +3119,7 @@ paths:
   /v1/payments:
     post:
       operationId: postPayments
-      summary: Pay a merchant QR from the Postpaid line
+      summary: Pay a merchant QR from the Postpaid line (insufficient credit is a stored FAILED payment, not an error)
       description: "Customer JWT; only the caller's own data. Requires `Idempotency-Key`. Owner: @Aspirant200715, issue #13."
       tags:
         - payments
@@ -3225,7 +3225,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
         "422":
-          description: INSUFFICIENT_CREDIT, INVALID_STATE_TRANSITION, IDEMPOTENCY_KEY_REUSED
+          description: IDEMPOTENCY_KEY_REUSED
           content:
             application/json:
               schema:
@@ -3348,6 +3348,80 @@ paths:
                       - true
                   data:
                     $ref: "#/components/schemas/MerchantSettlement"
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "422":
+          description: INVALID_STATE_TRANSITION
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/payments/{id}/reverse:
+    post:
+      operationId: postPaymentsByIdReverse
+      summary: Void an authorized payment and release the credit (duplicate calls are no-ops)
+      description: "Internal simulation hook, ADMIN role only. Never called by the app. Owner: @Aspirant200715, issue #13."
+      tags:
+        - payments
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            description: UUID
+          required: true
+          description: UUID
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/PaymentAttempt"
                   requestId:
                     type: string
                 required:
