@@ -9,6 +9,7 @@ import { TranscriptionCache } from './cache';
 import { LedgerVoiceExtractor } from './extractor';
 import {
   MockSttProvider,
+  GnaniSttProvider,
   SarvamSttProvider,
   type SttProvider,
   type SupportedLanguage,
@@ -18,7 +19,9 @@ const routes: FastifyPluginAsync = async (app) => {
   const config = getConfig();
   const provider: SttProvider = config.STT_PROVIDER === 'sarvam'
     ? new SarvamSttProvider(config.STT_API_KEY!, config.STT_TIMEOUT_MS)
-    : new MockSttProvider();
+    : config.STT_PROVIDER === 'gnani'
+      ? new GnaniSttProvider(config.STT_API_KEY!, config.STT_TIMEOUT_MS)
+      : new MockSttProvider();
   const transcriptionCache = new TranscriptionCache();
   const extractor = new LedgerVoiceExtractor();
 
