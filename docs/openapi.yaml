@@ -699,6 +699,7 @@ components:
             - OFFER_EXPIRED
             - INVALID_STATE_TRANSITION
             - RATE_LIMITED
+            - VOICE_PROVIDER_UNAVAILABLE
             - PAYLOAD_TOO_LARGE
             - UNSUPPORTED_MEDIA_TYPE
             - INTERNAL
@@ -1285,6 +1286,12 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "500":
           description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "503":
+          description: VOICE_PROVIDER_UNAVAILABLE
           content:
             application/json:
               schema:
