@@ -176,4 +176,11 @@ Draft entries and offline-created customers are stored in the merchant app's SQL
 
 ## 9. Testing
 
+**End to end (#15).** `apps/api/test/e2e/` drives the API in-process, the same way it runs in production, against the test DB:
+- the 20-step demo flow
+- a race suite: identical repayments, double activation, competing purchases, duplicate settlement, and revoke vs assessment
+- a failure suite: DB down (a real server process with Postgres unreachable), timeout after commit, an expired offer on a fixed clock, revoked consent, and failed transcription
+
+The suites run after the unit and API tests (`npm test -w apps/api`), one file at a time. Each resets the demo data before and after, and checks `GET /v1/ledger/consistency` for zero drift. `npm run demo:reset` rebuilds the local DB for a demo in seconds; the walkthrough is in `docs/DEMO.md`.
+
 Each issue ships its own unit tests. Money-moving issues also ship **real parallel** tests (`Promise.all` against a test DB) that assert the final DB state: two identical repayments → one row; two purchases over the limit → one succeeds; double activation → one account; duplicate settlement callback → one settlement. Issue #15 adds the 20-step end-to-end demo flow and failure tests (timeout after commit, revoked consent, expired offer).
