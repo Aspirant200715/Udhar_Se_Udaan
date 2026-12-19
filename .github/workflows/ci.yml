@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
+        with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx -w apps/api prisma validate
       - run: npx -w apps/api prisma generate
@@ -26,3 +26,5 @@ jobs:
       - run: npm run openapi:check -w packages/shared
       - run: npm run typecheck --workspaces
       - run: npm test -w packages/shared -w apps/api -w apps/mobile
+      - name: Android bundle builds
+        run: npx -w apps/mobile expo export --platform android --output-dir /tmp/expo-export

@@ -323,6 +323,8 @@ export const HI: Record<string, string> = {
   'Good repayments become credit': 'अच्छे भुगतान से क्रेडिट बनता है',
   'Log in with your mobile': 'अपने मोबाइल से लॉग इन करें',
   'Enter the OTP': 'OTP डालें',
+  'Try the demo': 'डेमो आज़माएँ',
+  'Shopkeeper': 'दुकानदार',
 };
 
 export const KN: Record<string, string> = {
@@ -647,4 +649,6 @@ export const KN: Record<string, string> = {
   'Good repayments become credit': 'ಉತ್ತಮ ಮರುಪಾವತಿ ಕ್ರೆಡಿಟ್ ಆಗುತ್ತದೆ',
   'Log in with your mobile': 'ನಿಮ್ಮ ಮೊಬೈಲ್‌ನಿಂದ ಲಾಗಿನ್ ಮಾಡಿ',
   'Enter the OTP': 'OTP ನಮೂದಿಸಿ',
+  'Try the demo': 'ಡೆಮೊ ಪ್ರಯತ್ನಿಸಿ',
+  'Shopkeeper': 'ಅಂಗಡಿಯವರು',
 };

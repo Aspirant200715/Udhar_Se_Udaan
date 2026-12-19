@@ -3,6 +3,8 @@ import { getConfig } from '../../lib/config';
 import { signToken } from '../../lib/jwt';
 import { contract, route } from '../../lib/route';
 import { OtpStore } from './otp-store';
+import { DEMO_LOGIN_PHONES } from '../../../prisma/seed-data';
+import { AppError } from '../../lib/errors';
 import { loginWithPhone } from './service';
 
 // Owner: @Aspirant200715 · Issue #3
@@ -41,6 +43,7 @@ const routes: FastifyPluginAsync<AuthModuleOptions> = async (app, opts) => {
     app,
     contract('POST', '/v1/auth/otp/request'),
     async ({ body }) => {
+      assertLoginAllowed(body.phone);
       // Same response whether or not the number has an account, so this can't be used to probe numbers.
       const expiresAt = store.issue(body.phone);
       return { expiresAt: expiresAt.toISOString(), resendAfterSeconds: RESEND_AFTER_SECONDS };
@@ -52,13 +55,28 @@ const routes: FastifyPluginAsync<AuthModuleOptions> = async (app, opts) => {
     app,
     contract('POST', '/v1/auth/otp/verify'),
     async ({ body }) => {
+      assertLoginAllowed(body.phone);
       store.verify(body.phone, body.otp);
       const { auth, user } = await loginWithPhone(body.phone);
+      // Admin tools (settle, reverse, consistency) are never reachable through the public phone login.
+      if (auth.role === 'ADMIN' && (cfg.NODE_ENV === 'production' || cfg.LOGIN_MODE === 'demo')) {
+        throw new AppError('FORBIDDEN', 'Admin accounts cannot sign in with phone OTP');
+      }
       const { token, expiresAt } = signToken(auth, cfg.JWT_SECRET, cfg.JWT_TTL_SECONDS);
       return { token, expiresAt: expiresAt.toISOString(), user, merchantId: auth.merchantId, customerId: auth.customerId };
     },
     { config: rateLimit },
   );
 };
+
+export function isLoginAllowed(phone: string, mode: 'open' | 'demo'): boolean {
+  return mode === 'open' || DEMO_LOGIN_PHONES.has(phone);
+}
+
+function assertLoginAllowed(phone: string) {
+  if (!isLoginAllowed(phone, getConfig().LOGIN_MODE)) {
+    throw new AppError('FORBIDDEN', 'This is a demo. Log in as the demo shop (+91 99000 00001) or a demo customer (+91 99000 00002).');
+  }
+}
 
 export default routes;

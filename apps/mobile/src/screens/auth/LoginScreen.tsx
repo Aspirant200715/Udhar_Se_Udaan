@@ -13,6 +13,9 @@ import { colors } from '../../ui/theme';
 
 // Owner: @Aspirant200715 · Issue #3. Phone → simulated OTP → session.
 
+/** Public demo build: only the seeded demo accounts can log in (server LOGIN_MODE=demo). */
+const DEMO_MODE = process.env.EXPO_PUBLIC_DEMO_MODE === 'true' || __DEV__;
+
 type Step = { name: 'phone' } | { name: 'otp'; phone: string };
 
 export default function LoginScreen() {
@@ -106,6 +109,13 @@ export default function LoginScreen() {
               />
             </View>
             <Button label={t('Send OTP')} onPress={sendOtp} disabled={!phoneValid || busy} busy={busy} />
+            {DEMO_MODE ? (
+              <View style={s.demoRow}>
+                <Text style={s.demoLabel}>{t('Try the demo')}</Text>
+                <Pressable onPress={() => setDigits('9900000001')} accessibilityRole="button" style={s.demoChip}><Text style={s.demoChipText}>{t('Shopkeeper')}</Text></Pressable>
+                <Pressable onPress={() => setDigits('9900000002')} accessibilityRole="button" style={s.demoChip}><Text style={s.demoChipText}>{t('Customer')}</Text></Pressable>
+              </View>
+            ) : null}
           </View>
         ) : (
           <View>
@@ -180,4 +190,8 @@ const s = StyleSheet.create({
   link: { alignSelf: 'center', padding: 12, marginTop: 4 },
   linkText: { color: colors.blue, fontWeight: '700', fontSize: 15 },
   error: { marginTop: 14, color: colors.danger, fontSize: 14, fontWeight: '500' },
+  demoRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, flexWrap: 'wrap' },
+  demoLabel: { color: colors.muted, fontSize: 14, fontWeight: '600' },
+  demoChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: colors.marigoldSoft },
+  demoChipText: { color: colors.navy, fontSize: 14, fontWeight: '700' },
 });

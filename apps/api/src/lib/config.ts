@@ -23,10 +23,19 @@ const Env = z
     STT_API_KEY: z.string().optional(),
     STT_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(15_000),
     VOICE_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
+    /** demo: only the seeded demo phones can log in (the public build). open: any known number. */
+    LOGIN_MODE: z.enum(['open', 'demo']).default('open'),
+    /** Behind a proxy (Render, Fly…): take the client IP from X-Forwarded-For for rate limits. */
+    TRUST_PROXY: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   })
   .refine((e) => e.STT_PROVIDER === 'mock' || !!e.STT_API_KEY, {
     path: ['STT_API_KEY'],
     message: 'STT_API_KEY is required when STT_PROVIDER is sarvam or gnani',
+  })
+  // The OTP is simulated (fixed code). A public server must not let that code open arbitrary accounts.
+  .refine((e) => e.NODE_ENV !== 'production' || e.LOGIN_MODE === 'demo', {
+    path: ['LOGIN_MODE'],
+    message: 'Real SMS OTP is not implemented: set LOGIN_MODE=demo in production',
   })
   .refine((e) => e.NODE_ENV !== 'production' || e.JWT_SECRET !== DEV_JWT_SECRET, {
     path: ['JWT_SECRET'],

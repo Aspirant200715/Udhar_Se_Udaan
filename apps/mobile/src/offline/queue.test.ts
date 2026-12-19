@@ -4,7 +4,7 @@ import { retryDelayMs, syncPendingOperations } from './queue';
 import type { OfflineOperation } from './types';
 
 vi.mock('./sqlite-store', () => ({ offlineSqliteStore: {} }));
-vi.mock('../api/client', () => ({ api: vi.fn() }));
+vi.mock('../api/client', () => ({ api: vi.fn(), currentToken: () => 'session-token' }));
 
 const pendingOperation = (): OfflineOperation => ({
   id: 'operation-a',
