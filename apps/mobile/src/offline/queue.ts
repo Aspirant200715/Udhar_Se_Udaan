@@ -13,10 +13,10 @@ export function retryDelayMs(attempt: number, random = Math.random): number {
 }
 
 export async function syncPendingOperations(
-  merchantId: string,
+  ownerUserId: string,
   now = Date.now(),
   dependencies: {
-    store?: Pick<OfflineSqliteStore, 'listOperations' | 'getLocalCustomer' | 'failOperation' | 'beginAttempt' | 'resolveLocalCustomer' | 'saveServerEntryId' | 'completeOperation'>;
+    store?: Pick<OfflineSqliteStore, 'listOperations' | 'getLocalCustomer' | 'failOperation' | 'beginAttempt' | 'resolveLocalCustomer' | 'saveServerEntryId' | 'saveDraftEntryId' | 'completeOperation'>;
     send?: typeof send;
     random?: () => number;
   } = {},
@@ -25,7 +25,8 @@ export async function syncPendingOperations(
   const sendOperation = dependencies.send ?? send;
   const random = dependencies.random ?? Math.random;
   let syncedCount = 0;
-  const operations = await store.listOperations(merchantId);
+  const syncedOperations: SyncSummary['syncedOperations'] = [];
+  const operations = await store.listOperations(ownerUserId);
 
   for (const candidate of operations) {
     if (candidate.state !== SyncState.PENDING) continue;
@@ -33,13 +34,14 @@ export async function syncPendingOperations(
     if (candidate.serverEntryId) {
       await store.completeOperation(candidate);
       syncedCount += 1;
+      syncedOperations.push({ id: candidate.id, kind: candidate.kind, customerName: candidate.customerName });
       continue;
     }
 
     // A ledger write for a locally-created customer must wait for that customer's server ID.
     let operation = candidate;
     if (candidate.localCustomerId) {
-      const customer = await store.getLocalCustomer(candidate.localCustomerId, merchantId);
+      const customer = await store.getLocalCustomer(candidate.localCustomerId, ownerUserId);
       if (!customer) {
         await store.failOperation(
           candidate, SyncState.CONFLICTED, candidate.attempts, 0,
@@ -61,14 +63,15 @@ export async function syncPendingOperations(
 
     await store.beginAttempt(operation.id);
     operation = { ...operation, attempts: operation.attempts + 1 };
-    const result = await sendOperation(operation);
+    const result = await sendOperation(operation, store);
     if (result.ok && result.kind === 'customer') {
       await store.resolveLocalCustomer(
         operation.localCustomerId!,
-        merchantId,
+        ownerUserId,
         result.customer,
       );
       syncedCount += 1;
+      syncedOperations.push({ id: operation.id, kind: operation.kind, customerName: operation.customerName });
       continue;
     }
     if (result.ok && result.kind === 'entry') {
@@ -77,6 +80,7 @@ export async function syncPendingOperations(
       await store.saveServerEntryId(operation.id, result.entryId);
       await store.completeOperation(operation);
       syncedCount += 1;
+      syncedOperations.push({ id: operation.id, kind: operation.kind, customerName: operation.customerName });
       continue;
     }
 
@@ -86,7 +90,7 @@ export async function syncPendingOperations(
       || result.code === 'RATE_LIMITED';
     const state = isTransient && operation.attempts < MAX_RETRYABLE_ATTEMPTS
       ? SyncState.PENDING
-      : result.code === 'CONFLICT' || result.code === 'NOT_FOUND'
+      : result.code === 'CONFLICT' || result.code === 'NOT_FOUND' || result.code === 'VERSION_MISMATCH'
         ? SyncState.CONFLICTED
         : SyncState.FAILED;
     const retryAt = state === SyncState.PENDING
@@ -99,12 +103,13 @@ export async function syncPendingOperations(
     break;
   }
 
-  const remaining = await store.listOperations(merchantId);
+  const remaining = await store.listOperations(ownerUserId);
   const next = remaining
     .filter((operation) => operation.state === SyncState.PENDING)
     .map((operation) => operation.nextAttemptAt);
   return {
     syncedCount,
+    syncedOperations,
     nextAttemptAt: next.length ? Math.min(...next) : null,
   };
 }
@@ -114,7 +119,10 @@ type SendResult =
   | { ok: true; kind: 'entry'; entryId: string }
   | { ok: false; code: string; message: string };
 
-async function send(operation: OfflineOperation): Promise<SendResult> {
+async function send(
+  operation: OfflineOperation,
+  store: Pick<OfflineSqliteStore, 'saveDraftEntryId'>,
+): Promise<SendResult> {
   if (operation.kind === 'CUSTOMER') {
     const response = await api<MerchantCustomer>('/v1/merchants/me/customers', {
       method: 'POST',
@@ -152,23 +160,43 @@ async function send(operation: OfflineOperation): Promise<SendResult> {
       : { ok: false, code: response.error.code, message: response.error.message };
   }
 
-  const draft = await api<{ id: string }>('/v1/ledger/entries', {
-    method: 'POST',
-    idempotencyKey: operation.idempotencyKey,
-    body: {
-      merchantCustomerId: operation.merchantCustomerId,
-      clientTxnId: operation.clientTxnId,
-      type: 'UDHAAR',
-      amountPaise: payload.amountPaise,
-      source: payload.source,
-      ...(payload.transcript ? { transcript: payload.transcript } : {}),
-    },
-  });
-  if (!draft.ok) {
-    return { ok: false, code: draft.error.code, message: draft.error.message };
+  let draftEntryId = operation.draftEntryId;
+  if (!draftEntryId) {
+    const draft = await api<{ id: string }>('/v1/ledger/entries', {
+      method: 'POST',
+      idempotencyKey: operation.idempotencyKey,
+      body: {
+        merchantCustomerId: operation.merchantCustomerId,
+        clientTxnId: operation.clientTxnId,
+        type: 'UDHAAR',
+        amountPaise: payload.amountPaise,
+        source: payload.source,
+        ...(payload.transcript ? { transcript: payload.transcript } : {}),
+      },
+    });
+    if (!draft.ok) {
+      return { ok: false, code: draft.error.code, message: draft.error.message };
+    }
+    draftEntryId = draft.data.id;
+    await store.saveDraftEntryId(operation.id, operation.ownerUserId, draftEntryId);
   }
-  const confirmed = await api(`/v1/ledger/entries/${draft.data.id}/confirm`, { method: 'POST' });
-  return confirmed.ok
-    ? { ok: true, kind: 'entry', entryId: draft.data.id }
-    : { ok: false, code: confirmed.error.code, message: confirmed.error.message };
+  const confirmed = await api(`/v1/ledger/entries/${draftEntryId}/confirm`, { method: 'POST' });
+  if (!confirmed.ok) {
+    const transient = confirmed.error.code === 'INTERNAL'
+      || confirmed.error.code === 'REQUEST_IN_PROGRESS'
+      || confirmed.error.code === 'RATE_LIMITED';
+    if (!transient) {
+      const discarded = await api(`/v1/ledger/entries/${draftEntryId}/discard`, { method: 'POST' });
+      if (discarded.ok) {
+        return {
+          ok: false,
+          code: 'DRAFT_DISCARDED',
+          message: `${confirmed.error.message} The pending server draft was discarded; enter a new transaction after correcting the issue.`,
+        };
+      }
+      return { ok: false, code: discarded.error.code, message: discarded.error.message };
+    }
+    return { ok: false, code: confirmed.error.code, message: confirmed.error.message };
+  }
+  return { ok: true, kind: 'entry', entryId: draftEntryId };
 }

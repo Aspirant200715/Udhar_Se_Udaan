@@ -1,0 +1,30 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`repayment intelligence API > returns explainable rule assessments for seeded demo customers and marks thin files insufficient 1`] = `
+[
+  {
+    "code": "ON_TIME_REPAYMENTS",
+    "text": "15 of 15 fully repaid tabs were cleared within the 30-day proxy (100%).",
+  },
+  {
+    "code": "AVERAGE_REPAYMENT_DAYS",
+    "text": "Fully repaid tabs took an average of 1.8 days to clear.",
+  },
+  {
+    "code": "REPAYMENT_STREAK",
+    "text": "Current consecutive within-30-day repayment streak: 15.",
+  },
+  {
+    "code": "MONTHLY_SPEND",
+    "text": "Acknowledged udhaar recorded in the last 30 days: ₹1225.00.",
+  },
+  {
+    "code": "HISTORY_LENGTH",
+    "text": "Acknowledged ledger history spans 90 days.",
+  },
+  {
+    "code": "DISPUTED_ENTRIES",
+    "text": "No confirmed disputed entries are present in the assessed history.",
+  },
+]
+`;

@@ -11,7 +11,7 @@ export type OfflineLedgerPayload = {
 
 export type OfflineOperation = {
   id: string;
-  merchantId: string;
+  ownerUserId: string;
   kind: OfflineOperationKind;
   localCustomerId?: string;
   merchantCustomerId?: string;
@@ -26,11 +26,12 @@ export type OfflineOperation = {
   errorCode: string | null;
   errorMessage: string | null;
   serverEntryId: string | null;
+  draftEntryId: string | null;
 };
 
 export type LocalCustomer = {
   localId: string;
-  merchantId: string;
+  ownerUserId: string;
   serverId: string | null;
   clientTxnId: string;
   payload: CreateCustomerBody;
@@ -56,5 +57,6 @@ export type OfflineCustomerView = {
 
 export type SyncSummary = {
   syncedCount: number;
+  syncedOperations: Array<{ id: string; kind: OfflineOperationKind; customerName: string }>;
   nextAttemptAt: number | null;
 };
