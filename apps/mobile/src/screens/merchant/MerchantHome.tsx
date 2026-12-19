@@ -193,7 +193,7 @@ export default function MerchantHome() {
   }
 
   async function startRecording() {
-      if (recording || voiceBusy || write.busy) return;
+    if (recording || voiceBusy || write.busy) return;
     setVoiceError(null);
     setExtraction(null);
     stoppingRecording.current = false;
@@ -354,8 +354,8 @@ export default function MerchantHome() {
         },
       });
       if (!response.ok) return toWriteError(response.error);
-      setSelectedCustomer(response.data);
-      await refreshDetail(response.data);
+      setSelectedCustomer(null);
+      setDetail(null);
       setShowCreateCustomer(false);
       setNewCustomerName('');
       setNewCustomerDisplayName('');
