@@ -6,7 +6,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm ci --include=dev && npx -w apps/api prisma generate && npx -w apps/api prisma migrate deploy && npm run -w apps/api seed
+    buildCommand: npm ci --include=dev && npx -w apps/api prisma generate && npx -w apps/api prisma migrate deploy && npm run -w apps/api db:seed
     startCommand: npm run start -w apps/api
     healthCheckPath: /health
     envVars:
