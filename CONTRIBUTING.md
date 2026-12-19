@@ -14,7 +14,8 @@ npm run mobile:dev            # Expo
 - **Port 5432 already taken?** Run `DB_PORT=5433 npm run db:up` (PowerShell: `$env:DB_PORT=5433; npm run db:up`) and change the port in `DATABASE_URL` in `apps/api/.env` to match. Docker Compose reads `DB_PORT` from the shell or a root `.env`.
 - **Clean demo DB:** `npm run db:reset` drops the schema, replays migrations and re-seeds. `db:seed` is idempotent (upserts) and also works on an existing DB.
 - **Demo logins after seeding:** merchant `+919900000001` (Shree Ganesh Kirana), customer `+919900000002` (Sunita Devi, app login).
-- **Tests:** `npm test` runs the shared unit tests plus API DB tests (CHECK constraints and seed balance reconciliation) against `DATABASE_URL`. DB tests need Postgres up and migrated; they skip only when `DATABASE_URL` is unset.
+- **Seed variety:** besides normal udhaar/repayment history, the seed creates 2 `DISPUTED` rows, 1 unconfirmed `PENDING_CONFIRMATION` draft and 1 reversed pair (`REVERSED` original + linked `ADJUSTMENT` counter). Dates are relative to the day you run the seed so the demo stays fresh; re-running shifts timestamps, so avoid snapshot-testing dates.
+- **Tests:** `npm test` runs the shared unit tests plus API DB tests (CHECK constraints, ADJUSTMENT direction and seed balance reconciliation) against `DATABASE_URL`. DB tests need Postgres up and migrated; they skip only when `DATABASE_URL` is unset.
 
 ## Rules
 - Read `docs/ARCHITECTURE.md` first. Money is integer paise; never floats.

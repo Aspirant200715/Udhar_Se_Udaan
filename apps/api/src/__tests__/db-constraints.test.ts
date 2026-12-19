@@ -202,20 +202,90 @@ describe.skipIf(!hasDatabase)('database money safety constraints', () => {
   });
 
   it('rejects zero or negative LedgerEntry.amountPaise', async () => {
-    for (const amountPaise of [-1, 0]) {
-      await expectCheckViolation(
-        prisma.ledgerEntry.create({
-          data: {
-            merchantCustomerId,
-            clientTxnId: `constraint-bad-ledger-${amountPaise}-${runId}`,
-            type: 'UDHAAR',
-            amountPaise,
-            source: 'MANUAL',
-            createdByUserId: merchantUserId,
-          },
-        }),
-        'LedgerEntry_amountPaise_positive',
-      );
+    for (const type of ['UDHAAR', 'ADJUSTMENT'] as const) {
+      for (const amountPaise of [-1, 0]) {
+        await expectCheckViolation(
+          prisma.ledgerEntry.create({
+            data: {
+              merchantCustomerId,
+              clientTxnId: `constraint-bad-ledger-${type}-${amountPaise}-${runId}`,
+              type,
+              amountPaise,
+              direction: type === 'ADJUSTMENT' ? 'DECREASE' : null,
+              source: 'MANUAL',
+              createdByUserId: merchantUserId,
+            },
+          }),
+          'LedgerEntry_amountPaise_positive',
+        );
+      }
+    }
+  });
+
+  it('requires direction on ADJUSTMENT and forbids it on UDHAAR/REPAYMENT', async () => {
+    await expectCheckViolation(
+      prisma.ledgerEntry.create({
+        data: {
+          merchantCustomerId,
+          clientTxnId: `constraint-adj-no-direction-${runId}`,
+          type: 'ADJUSTMENT',
+          amountPaise: 1_000,
+          source: 'MANUAL',
+          createdByUserId: merchantUserId,
+        },
+      }),
+      'LedgerEntry_direction_matches_type',
+    );
+    await expectCheckViolation(
+      prisma.ledgerEntry.create({
+        data: {
+          merchantCustomerId,
+          clientTxnId: `constraint-udhaar-direction-${runId}`,
+          type: 'UDHAAR',
+          amountPaise: 1_000,
+          direction: 'INCREASE',
+          source: 'MANUAL',
+          createdByUserId: merchantUserId,
+        },
+      }),
+      'LedgerEntry_direction_matches_type',
+    );
+    await expectCheckViolation(
+      prisma.ledgerEntry.create({
+        data: {
+          merchantCustomerId,
+          clientTxnId: `constraint-repayment-direction-${runId}`,
+          type: 'REPAYMENT',
+          amountPaise: 1_000,
+          direction: 'DECREASE',
+          source: 'MANUAL',
+          createdByUserId: merchantUserId,
+        },
+      }),
+      'LedgerEntry_direction_matches_type',
+    );
+  });
+
+  it('accepts ADJUSTMENT entries with a positive amount and explicit direction', async () => {
+    for (const [direction, suffix] of [
+      ['DECREASE', 'dec'],
+      ['INCREASE', 'inc'],
+    ] as const) {
+      const adjustment = await prisma.ledgerEntry.create({
+        data: {
+          merchantCustomerId,
+          clientTxnId: `constraint-adj-valid-${suffix}-${runId}`,
+          type: 'ADJUSTMENT',
+          amountPaise: 1_000,
+          direction,
+          status: 'CONFIRMED',
+          customerAck: 'ACKNOWLEDGED',
+          source: 'MANUAL',
+          createdByUserId: merchantUserId,
+          confirmedAt: new Date(),
+        },
+      });
+      expect(adjustment.direction).toBe(direction);
     }
   });
 
@@ -295,5 +365,43 @@ describe.skipIf(!hasDatabase)('database money safety constraints', () => {
       }),
       'PostpaidAccount_availablePaise_bounds',
     );
+  });
+
+  it('rejects non-positive CreditOffer.limitPaise', async () => {
+    for (const limitPaise of [-1, 0]) {
+      await expectCheckViolation(
+        prisma.creditOffer.update({
+          where: { id: offerId },
+          data: { limitPaise },
+        }),
+        'CreditOffer_limitPaise_positive',
+      );
+    }
+  });
+
+  it('rejects non-positive PostpaidAccount.limitPaise', async () => {
+    // availablePaise 0 keeps the [0, limitPaise] bound satisfied so only the limit CHECK fires.
+    await expectCheckViolation(
+      prisma.postpaidAccount.update({
+        where: { id: accountId },
+        data: { limitPaise: 0, availablePaise: 0 },
+      }),
+      'PostpaidAccount_limitPaise_positive',
+    );
+  });
+
+  it('rejects negative LenderAssessment.limitPaise but allows zero for a declined/referred assessment', async () => {
+    await expectCheckViolation(
+      prisma.lenderAssessment.update({
+        where: { id: assessmentId },
+        data: { limitPaise: -1 },
+      }),
+      'LenderAssessment_limitPaise_non_negative',
+    );
+    const zeroLimit = await prisma.lenderAssessment.update({
+      where: { id: assessmentId },
+      data: { limitPaise: 0 },
+    });
+    expect(zeroLimit.limitPaise).toBe(0);
   });
 });

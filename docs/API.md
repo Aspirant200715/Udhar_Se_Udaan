@@ -2,6 +2,8 @@
 
 Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, message, details? }, requestId }` (types in `packages/shared/src/api.ts`). Amounts are integer paise. 🔑 = requires `Idempotency-Key`. Full OpenAPI spec lands in issue #2; until then this table is the contract. Change it only with the other owner's review.
 
+`LedgerEntry.amountPaise` is always positive. `ADJUSTMENT` entries also carry `direction: 'INCREASE' | 'DECREASE'`; `UDHAAR` always increases the tab and `REPAYMENT` always decreases it, so those two types omit `direction`. Reversals mark the original `REVERSED` and add a linked counter `ADJUSTMENT`; balance recomputation counts `CONFIRMED` + `REVERSED` rows and excludes `PENDING_CONFIRMATION` drafts.
+
 | Method & path | Who | Notes | Owner |
 |---|---|---|---|
 | POST `/v1/auth/otp/request` | public | simulated OTP, rate limited | Aspirant |

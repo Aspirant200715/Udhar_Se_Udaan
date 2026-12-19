@@ -5,6 +5,10 @@ export type Role = (typeof Role)[keyof typeof Role];
 export const LedgerEntryType = { UDHAAR: 'UDHAAR', REPAYMENT: 'REPAYMENT', ADJUSTMENT: 'ADJUSTMENT' } as const;
 export type LedgerEntryType = (typeof LedgerEntryType)[keyof typeof LedgerEntryType];
 
+// Direction is set only on ADJUSTMENT rows; UDHAAR always increases and REPAYMENT always decreases the tab.
+export const LedgerEntryDirection = { INCREASE: 'INCREASE', DECREASE: 'DECREASE' } as const;
+export type LedgerEntryDirection = (typeof LedgerEntryDirection)[keyof typeof LedgerEntryDirection];
+
 // PENDING_CONFIRMATION: extracted from voice, merchant has not confirmed yet. Never counts in balances.
 export const LedgerEntryStatus = {
   PENDING_CONFIRMATION: 'PENDING_CONFIRMATION',

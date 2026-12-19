@@ -1,5 +1,5 @@
 import type {
-  AccountStatus, ConsentStatus, CustomerAck, EntrySource, LedgerEntryStatus, LedgerEntryType,
+  AccountStatus, ConsentStatus, CustomerAck, EntrySource, LedgerEntryDirection, LedgerEntryStatus, LedgerEntryType,
   LenderDecision, OfferStatus, PaymentStatus, Role, SettlementStatus, ShortlistBand,
 } from './enums';
 import type { Paise } from './money';
@@ -16,6 +16,7 @@ export type LedgerEntry = {
   clientTxnId: string;
   type: LedgerEntryType;
   amountPaise: Paise;
+  direction?: LedgerEntryDirection;
   status: LedgerEntryStatus;
   customerAck: CustomerAck;
   source: EntrySource;

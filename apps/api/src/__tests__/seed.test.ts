@@ -71,6 +71,13 @@ describe.skipIf(!hasDatabase)('demo seed', () => {
       expect(first.entries).toBe(summary.entryCount);
       expect(first.allocations).toBe(summary.allocationCount);
 
+      // Variety needed by the khata UI (#10) and customer app (#14): two disputes,
+      // one unconfirmed draft, and one reversed pair (REVERSED original + linked ADJUSTMENT counter).
+      expect(summary.disputedCount).toBe(2);
+      expect(summary.draftCount).toBe(1);
+      expect(summary.reversedCount).toBe(1);
+      expect(summary.adjustmentCount).toBe(1);
+
       const merchant = await prisma.merchant.findUniqueOrThrow({
         where: { id: summary.merchantId },
         include: { user: true },
@@ -146,6 +153,59 @@ describe.skipIf(!hasDatabase)('demo seed', () => {
       const savitaKhata = await khataFor('savita');
       expect(savitaKhata.entries.length).toBeLessThanOrEqual(3);
       expect(savitaKhata.entries.some((entry) => entry.type === 'REPAYMENT')).toBe(false);
+
+      // Pending draft: unconfirmed, never counts toward the tab and has no allocations.
+      const draft = await prisma.ledgerEntry.findFirstOrThrow({
+        where: { merchantCustomerId: { in: khataIds }, status: 'PENDING_CONFIRMATION' },
+        include: { allocationsAsRepayment: true, allocationsAsUdhaar: true },
+      });
+      expect(draft.type).toBe('UDHAAR');
+      expect(draft.customerAck).toBe('PENDING');
+      expect(draft.confirmedAt).toBeNull();
+      expect(draft.allocationsAsRepayment).toHaveLength(0);
+      expect(draft.allocationsAsUdhaar).toHaveLength(0);
+
+      // Disputes: one IOU the customer disputes and one repayment the customer disputes.
+      const disputed = await prisma.ledgerEntry.findMany({
+        where: { merchantCustomerId: { in: khataIds }, customerAck: 'DISPUTED' },
+        orderBy: { type: 'asc' },
+      });
+      expect(disputed.map((entry) => entry.type)).toEqual(['UDHAAR', 'REPAYMENT']);
+      expect(disputed.every((entry) => entry.status === 'CONFIRMED')).toBe(true);
+
+      // Reversed pair: REVERSED original linked to a CONFIRMED DECREASE adjustment that cancels it.
+      const reversedOriginal = await prisma.ledgerEntry.findFirstOrThrow({
+        where: { merchantCustomerId: { in: khataIds }, status: 'REVERSED' },
+        include: { reversedBy: true },
+      });
+      const counter = reversedOriginal.reversedBy;
+      expect(counter).not.toBeNull();
+      expect(counter?.type).toBe('ADJUSTMENT');
+      expect(counter?.direction).toBe('DECREASE');
+      expect(counter?.status).toBe('CONFIRMED');
+      expect(counter?.amountPaise).toBe(reversedOriginal.amountPaise);
+      expect(counter?.reversesEntryId).toBe(reversedOriginal.id);
+
+      const reversedKhata = await prisma.merchantCustomer.findUniqueOrThrow({
+        where: { id: reversedOriginal.merchantCustomerId },
+      });
+      const pairEffect = reversedKhata.outstandingPaise;
+      // Cached balance must not include a phantom udhaar from the reversed pair: recompute
+      // excluding both rows and verify the cached value is unchanged.
+      const postedWithoutPair = await prisma.ledgerEntry.findMany({
+        where: {
+          merchantCustomerId: reversedKhata.id,
+          status: { in: ['CONFIRMED', 'REVERSED'] },
+          id: { notIn: [reversedOriginal.id, counter!.id] },
+        },
+        select: { type: true, amountPaise: true, direction: true },
+      });
+      const expectedWithoutPair = postedWithoutPair.reduce((sum, entry) => {
+        if (entry.type === 'UDHAAR') return sum + entry.amountPaise;
+        if (entry.type === 'REPAYMENT') return sum - entry.amountPaise;
+        return entry.direction === 'INCREASE' ? sum + entry.amountPaise : sum - entry.amountPaise;
+      }, 0);
+      expect(pairEffect).toBe(expectedWithoutPair);
     },
     TIMEOUT,
   );
@@ -157,16 +217,24 @@ describe.skipIf(!hasDatabase)('demo seed', () => {
       const khataIds = await seededKhataIds(summary.merchantId);
       expect(khataIds).toHaveLength(12);
 
+      // Balance semantics: PENDING never counts; REVERSED originals stay in the sum and their
+      // linked ADJUSTMENT counter cancels them; ADJUSTMENT sign comes from direction.
       const balances = await prisma.$queryRaw<
         Array<{ id: string; cachedPaise: number; recomputedPaise: number }>
       >`
         SELECT mc."id" AS "id",
                mc."outstandingPaise" AS "cachedPaise",
                CAST(COALESCE(SUM(
-                 CASE WHEN le."status" = 'CONFIRMED' THEN
+                 CASE WHEN le."status" IN ('CONFIRMED', 'REVERSED') THEN
                    CASE le."type"
                      WHEN 'UDHAAR' THEN le."amountPaise"
                      WHEN 'REPAYMENT' THEN -le."amountPaise"
+                     WHEN 'ADJUSTMENT' THEN
+                       CASE le."direction"
+                         WHEN 'INCREASE' THEN le."amountPaise"
+                         WHEN 'DECREASE' THEN -le."amountPaise"
+                         ELSE 0
+                       END
                      ELSE 0
                    END
                  ELSE 0 END

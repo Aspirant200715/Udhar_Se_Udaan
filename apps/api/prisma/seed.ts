@@ -11,7 +11,8 @@ seedDemoData(prisma)
   .then((summary) => {
     console.log(
       `Seeded ${summary.merchantName}: ${summary.customerCount} customers, ${summary.entryCount} ledger entries ` +
-        `(${summary.repaymentCount} repayments, ${summary.allocationCount} allocations). ` +
+        `(${summary.repaymentCount} repayments, ${summary.allocationCount} allocations, ` +
+        `${summary.disputedCount} disputed, ${summary.draftCount} draft, ${summary.adjustmentCount} reversal adjustment). ` +
         `Demo login: ${summary.merchantPhone} (merchant), ${summary.demoCustomer.phone} (customer).`,
     );
   })
