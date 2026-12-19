@@ -28,6 +28,7 @@ export function buildApp(opts: BuildAppOptions = {}) {
   const cfg = getConfig();
   const app = Fastify({
     bodyLimit: API_BODY_LIMIT_BYTES,
+    trustProxy: getConfig().TRUST_PROXY,
     genReqId: (req) => {
       const id = req.headers[REQUEST_ID_HEADER.toLowerCase()];
       return typeof id === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(id) ? id : randomUUID();

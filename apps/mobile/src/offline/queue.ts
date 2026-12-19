@@ -1,5 +1,5 @@
 import { SyncState, type MerchantCustomer } from '@udaan/shared';
-import { api } from '../api/client';
+import { api as rawApi, currentToken } from '../api/client';
 import { offlineSqliteStore, type OfflineSqliteStore } from './sqlite-store';
 import type { OfflineOperation, SyncSummary } from './types';
 
@@ -28,7 +28,10 @@ export async function syncPendingOperations(
   const syncedOperations: SyncSummary['syncedOperations'] = [];
   const operations = await store.listOperations(ownerUserId);
 
+  // Bound to the login that started this sync: after logout or a user switch, stop sending.
+  const token = currentToken();
   for (const candidate of operations) {
+    if (!token || currentToken() !== token) break;
     if (candidate.state !== SyncState.PENDING) continue;
     if (candidate.nextAttemptAt > now) break;
     if (candidate.serverEntryId) {
@@ -64,7 +67,7 @@ export async function syncPendingOperations(
 
     await store.beginAttempt(operation.id);
     operation = { ...operation, attempts: operation.attempts + 1 };
-    const result = await sendOperation(operation, store);
+    const result = await sendOperation(operation, store, token);
     if (result.ok && result.kind === 'customer') {
       await store.resolveLocalCustomer(
         operation.localCustomerId!,
@@ -123,7 +126,9 @@ type SendResult =
 async function send(
   operation: OfflineOperation,
   store: Pick<OfflineSqliteStore, 'saveDraftEntryId'>,
+  token: string | null = currentToken(),
 ): Promise<SendResult> {
+  const api: typeof rawApi = (path, init = {}) => rawApi(path, { ...init, token });
   if (operation.kind === 'CUSTOMER') {
     const response = await api<MerchantCustomer>('/v1/merchants/me/customers', {
       method: 'POST',

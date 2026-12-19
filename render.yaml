@@ -1,0 +1,30 @@
+# Render blueprint for the public demo API (free plan). Secrets marked sync: false are asked for once
+# in the Render dashboard and never committed. See docs/DEPLOY.md.
+services:
+  - type: web
+    name: udhar-se-udaan-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npx -w apps/api prisma generate && npx -w apps/api prisma migrate deploy && npm run -w apps/api seed
+    startCommand: npm run start -w apps/api
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: LOGIN_MODE
+        value: demo
+      - key: TRUST_PROXY
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DEV_OTP
+        value: "123456"
+      - key: STT_PROVIDER
+        value: gnani
+      - key: STT_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false

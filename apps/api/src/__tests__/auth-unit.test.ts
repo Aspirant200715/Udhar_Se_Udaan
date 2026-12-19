@@ -148,3 +148,13 @@ describe('response check', () => {
     expect(checkResponse(schema, { id: 'p1' }, false).success).toBe(false);
   });
 });
+
+describe('LOGIN_MODE=demo', () => {
+  it('lets only the seeded demo shop and customers log in', async () => {
+    const { isLoginAllowed } = await import('../modules/auth/routes');
+    expect(isLoginAllowed('+919900000001', 'demo')).toBe(true);
+    expect(isLoginAllowed('+919900000002', 'demo')).toBe(true);
+    expect(isLoginAllowed('+919812345678', 'demo')).toBe(false);
+    expect(isLoginAllowed('+919812345678', 'open')).toBe(true);
+  });
+});

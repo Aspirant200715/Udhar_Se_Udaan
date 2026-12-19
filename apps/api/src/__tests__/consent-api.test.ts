@@ -69,7 +69,11 @@ describe.skipIf(!hasDatabase)('consent and simulated lender API', () => {
     const ids = Object.values(customers).map((c) => c.id);
     const consents = await prisma.consentRecord.findMany({ where: { customerId: { in: ids } }, select: { id: true } });
     await prisma.auditLog.deleteMany({ where: { entityType: 'ConsentRecord', entityId: { in: consents.map((c) => c.id) } } });
-    await prisma.postpaidAccount.deleteMany({ where: { customerId: { in: ids } } });
+    const accountIds = (await prisma.postpaidAccount.findMany({ where: { customerId: { in: ids } }, select: { id: true } })).map((a) => a.id);
+    await prisma.merchantSettlement.deleteMany({ where: { payment: { accountId: { in: accountIds } } } });
+    await prisma.paymentAttempt.deleteMany({ where: { accountId: { in: accountIds } } });
+    await prisma.postpaidRepayment.deleteMany({ where: { accountId: { in: accountIds } } });
+    await prisma.postpaidAccount.deleteMany({ where: { id: { in: accountIds } } });
     await prisma.creditOffer.deleteMany({ where: { customerId: { in: ids } } });
     await prisma.lenderAssessment.deleteMany({ where: { customerId: { in: ids } } });
     await prisma.consentRecord.deleteMany({ where: { customerId: { in: ids } } });

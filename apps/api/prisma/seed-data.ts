@@ -246,6 +246,9 @@ export const DEMO_PROFILES: readonly SeedProfile[] = [
   },
 ];
 
+/** Phones that may log in when LOGIN_MODE=demo: the demo shop and every demo customer. */
+export const DEMO_LOGIN_PHONES: ReadonlySet<string> = new Set([DEMO_MERCHANT_PHONE, ...DEMO_PROFILES.map((p) => p.phone)]);
+
 export type SeedSummary = {
   merchantId: string;
   merchantName: string;
