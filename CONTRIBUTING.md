@@ -2,15 +2,19 @@
 
 ## Setup
 ```bash
-nvm use                       # Node 20
 cp .env.example apps/api/.env
 npm install
-npm run db:up                 # Postgres in Docker
-npx -w apps/api prisma migrate dev
-npm run db:seed -w apps/api
+npm run db:up                 # Postgres in Docker (port from DB_PORT, default 5432)
+npm run db:migrate            # prisma migrate dev
+npm run db:seed               # demo merchant, 12 customers, ~90 days of khata
 npm run api:dev               # http://localhost:4000/health
 npm run mobile:dev            # Expo
 ```
+
+- **Port 5432 already taken?** Run `DB_PORT=5433 npm run db:up` (PowerShell: `$env:DB_PORT=5433; npm run db:up`) and change the port in `DATABASE_URL` in `apps/api/.env` to match. Docker Compose reads `DB_PORT` from the shell or a root `.env`.
+- **Clean demo DB:** `npm run db:reset` drops the schema, replays migrations and re-seeds. `db:seed` is idempotent (upserts) and also works on an existing DB.
+- **Demo logins after seeding:** merchant `+919900000001` (Shree Ganesh Kirana), customer `+919900000002` (Sunita Devi, app login).
+- **Tests:** `npm test` runs the shared unit tests plus API DB tests (CHECK constraints and seed balance reconciliation) against `DATABASE_URL`. DB tests need Postgres up and migrated; they skip only when `DATABASE_URL` is unset.
 
 ## Rules
 - Read `docs/ARCHITECTURE.md` first. Money is integer paise; never floats.

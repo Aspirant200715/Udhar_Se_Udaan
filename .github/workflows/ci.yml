@@ -21,5 +21,7 @@ jobs:
       - run: npm install --workspace packages/shared --workspace apps/api
       - run: npx -w apps/api prisma validate
       - run: npx -w apps/api prisma generate
+      - run: npx -w apps/api prisma migrate deploy
+      - run: npm run db:seed -w apps/api
       - run: npm run typecheck -w packages/shared -w apps/api
       - run: npm test -w packages/shared -w apps/api
