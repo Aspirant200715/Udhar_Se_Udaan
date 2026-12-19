@@ -19,6 +19,7 @@ npm run mobile:dev            # Expo
 - **Demo logins after seeding:** merchant `+919900000001` (Shree Ganesh Kirana), customer `+919900000002` (Sunita Devi, app login).
 - **Seed variety:** besides normal udhaar/repayment history, the seed creates 2 `DISPUTED` rows, 1 unconfirmed `PENDING_CONFIRMATION` draft and 1 reversed pair (`REVERSED` original + linked `ADJUSTMENT` counter). Dates are relative to the day you run the seed so the demo stays fresh; re-running shifts timestamps, so avoid snapshot-testing dates.
 - **Voice demo:** `STT_PROVIDER=mock` is offline and deterministic, not speech recognition. UTF-8 fixture text is used as a mock transcript; actual recorded/binary audio gets the sample “Sunita didi, ₹340 udhaar”. To test real microphone audio, set `STT_PROVIDER=sarvam` and a server-side `STT_API_KEY`; failures/timeouts return a manual-entry fallback.
+- **Merchant mobile smoke test:** follow [`docs/manual-tests/issue-8-merchant-app.md`](docs/manual-tests/issue-8-merchant-app.md) for voice review, khata creation, partial repayment, 30-second recording cap and failure/retry checks.
 - **Tests:** `npm test` runs the shared unit tests plus API DB tests (CHECK constraints, ADJUSTMENT direction and seed balance reconciliation) against `DATABASE_URL`. DB tests need Postgres up and migrated; they skip only when `DATABASE_URL` is unset.
 
 ## Rules

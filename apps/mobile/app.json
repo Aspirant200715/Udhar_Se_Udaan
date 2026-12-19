@@ -9,7 +9,14 @@
       "ios"
     ],
     "plugins": [
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow Udhaar se Udaan to record a short voice khata entry.",
+          "enableBackgroundRecording": false
+        }
+      ]
     ]
   }
 }
