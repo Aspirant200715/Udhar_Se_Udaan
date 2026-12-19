@@ -547,6 +547,7 @@ export default function MerchantHome() {
               <Text style={s.cardTitle}>What these numbers mean / इनका अर्थ</Text>
               <Text style={s.bodyText}>Outstanding and late-customer counts come from the server. Late is an aging indicator, not a contractual due date.</Text>
               <Text style={s.bodyTextHindi}>बकाया राशि और देर वाले ग्राहकों की संख्या सर्वर से आती है। यह जानकारी ऋण मंज़ूरी नहीं है।</Text>
+              <Text style={s.caption}>On-time and due-soon totals are not available from the API yet.</Text>
               <Text style={s.caption}>Credit shortlist is not available yet. No credit score or approval is calculated on this device.</Text>
             </View>
           </ScrollView>
