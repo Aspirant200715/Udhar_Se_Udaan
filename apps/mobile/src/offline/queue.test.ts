@@ -8,7 +8,7 @@ vi.mock('../api/client', () => ({ api: vi.fn() }));
 
 const pendingOperation = (): OfflineOperation => ({
   id: 'operation-a',
-  merchantId: 'merchant-a',
+  ownerUserId: 'merchant-a',
   kind: 'UDHAAR',
   merchantCustomerId: 'customer-a',
   customerName: 'Sunita',
@@ -22,6 +22,7 @@ const pendingOperation = (): OfflineOperation => ({
   errorCode: null,
   errorMessage: null,
   serverEntryId: null,
+  draftEntryId: null,
 });
 
 function fakeStore(initial = pendingOperation()) {
@@ -46,6 +47,7 @@ function fakeStore(initial = pendingOperation()) {
       },
       resolveLocalCustomer: async () => undefined,
       saveServerEntryId: async () => undefined,
+      saveDraftEntryId: async () => undefined,
       completeOperation: async (operation: OfflineOperation) => {
         operations = operations.filter((item) => item.id !== operation.id);
       },

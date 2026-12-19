@@ -1,0 +1,12 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`repayment intelligence scoring > uses deterministic reason codes, bands, and bounded scores for sufficient history 1`] = `
+[
+  "ON_TIME_REPAYMENTS",
+  "AVERAGE_REPAYMENT_DAYS",
+  "REPAYMENT_STREAK",
+  "MONTHLY_SPEND",
+  "HISTORY_LENGTH",
+  "DISPUTED_ENTRIES",
+]
+`;

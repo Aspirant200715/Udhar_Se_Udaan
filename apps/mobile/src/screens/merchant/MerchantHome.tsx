@@ -10,23 +10,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {
-  AudioModule,
-  RecordingPresets,
-  setAudioModeAsync,
-  useAudioRecorder,
-  useAudioRecorderState,
-} from 'expo-audio';
-import { File } from 'expo-file-system';
 import * as Speech from 'expo-speech';
-import * as Network from 'expo-network';
 import {
   EntrySource,
   LedgerEntryType,
   SyncState,
   type LedgerEntry,
   type MerchantCustomer,
-  type VoiceExtraction,
 } from '@udaan/shared';
 import { api, newClientTxnId } from '../../api/client';
 import { colors } from '../../ui/theme';
@@ -34,31 +24,17 @@ import { formatDate, formatRupees, parseRupeesToPaise } from './format';
 import { VoiceReviewForm } from './VoiceReviewForm';
 import { useAuth } from '../../auth/AuthContext';
 import { offlineSqliteStore } from '../../offline/sqlite-store';
-import { retryDelayMs, syncPendingOperations } from '../../offline/queue';
-import type { LocalCustomer, OfflineOperation } from '../../offline/types';
+import type { OfflineOperation } from '../../offline/types';
+import { useOfflineQueue } from '../../offline/useOfflineQueue';
+import { CreditTab } from './CreditTab';
+import { useVoiceRecorder } from './useVoiceRecorder';
+import { useMerchantData, type KhataDetail, type MerchantSummary } from './useMerchantData';
 
 type Tab = 'Speak' | 'Khata' | 'Credit' | 'Profile';
 type Language = 'hi-IN' | 'kn-IN' | 'en-IN';
-type MerchantSummary = {
-  merchant: { shopName: string; city: string };
-  totals: {
-    customerCount: number;
-    outstandingPaise: number;
-    lateCustomerCount: number;
-    pendingDraftCount: number;
-  };
-};
-type CustomerPage = { items: MerchantCustomer[]; nextCursor: string | null };
-type KhataDetail = {
-  khata: MerchantCustomer;
-  shopName: string;
-  entries: Array<LedgerEntry & { allocations: Array<{ udhaarEntryId: string; amountPaise: number }> }>;
-};
 type WriteError = { message: string; retryable: boolean };
 type WriteState = { busy: boolean; error: string | null; retry?: () => void };
 
-const VOICE_LIMIT_MS = 30_000;
-const AUDIO_BASE64_LIMIT = 900_000;
 const LANGUAGES: Array<{ code: Language; label: string; hindi: string }> = [
   { code: 'hi-IN', label: 'हिन्दी', hindi: 'Hindi' },
   { code: 'kn-IN', label: 'ಕನ್ನಡ', hindi: 'Kannada' },
@@ -67,29 +43,27 @@ const LANGUAGES: Array<{ code: Language; label: string; hindi: string }> = [
 
 export default function MerchantHome() {
   const auth = useAuth();
-  const merchantId = auth.status === 'signedIn' ? auth.session.user.id : '';
+  const ownerUserId = auth.status === 'signedIn' ? auth.session.user.id : '';
+  const merchantData = useMerchantData();
+  const {
+    summary,
+    customers,
+    setCustomers,
+    customerCursor,
+    customersLoading,
+    loading,
+    loadError,
+    setLoadError,
+    refreshDashboard,
+    loadMoreCustomers,
+    refreshDetail,
+  } = merchantData;
   const [tab, setTab] = useState<Tab>('Speak');
   const [language, setLanguage] = useState<Language>('hi-IN');
-  const [summary, setSummary] = useState<MerchantSummary | null>(null);
-  const [customers, setCustomers] = useState<MerchantCustomer[]>([]);
-  const [customerCursor, setCustomerCursor] = useState<string | null>(null);
-  const [customersLoading, setCustomersLoading] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [soundboxMessage, setSoundboxMessage] = useState<string | null>(null);
   const [write, setWrite] = useState<WriteState>({ busy: false, error: null });
   const [selectedCustomer, setSelectedCustomer] = useState<MerchantCustomer | null>(null);
   const [detail, setDetail] = useState<KhataDetail | null>(null);
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recorderState = useAudioRecorderState(recorder, 250);
-  const recordingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stoppingRecording = useRef(false);
-  const recordingActive = useRef(false);
-  const recordPressHeld = useRef(false);
-  const [recording, setRecording] = useState(false);
-  const [voiceBusy, setVoiceBusy] = useState(false);
-  const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [extraction, setExtraction] = useState<VoiceExtraction | null>(null);
   const [customerId, setCustomerId] = useState('');
   const [amountText, setAmountText] = useState('');
   const [entryType, setEntryType] = useState<typeof LedgerEntryType.UDHAAR | typeof LedgerEntryType.REPAYMENT>(LedgerEntryType.UDHAAR);
@@ -99,115 +73,47 @@ export default function MerchantHome() {
   const [newCustomerDisplayName, setNewCustomerDisplayName] = useState('');
   const [newCustomerPhone, setNewCustomerPhone] = useState('');
   const [repaymentText, setRepaymentText] = useState('');
-  const [networkConnected, setNetworkConnected] = useState<boolean | null>(null);
-  const [localCustomers, setLocalCustomers] = useState<LocalCustomer[]>([]);
-  const [offlineOperations, setOfflineOperations] = useState<OfflineOperation[]>([]);
-  const [queueBusy, setQueueBusy] = useState(false);
-  const queueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const queueRunning = useRef(false);
-  const offlineOperationsRef = useRef(offlineOperations);
-  const refreshDashboardRef = useRef<() => Promise<void>>(async () => undefined);
-  offlineOperationsRef.current = offlineOperations;
-
-  const refreshOfflineState = useCallback(async () => {
-    if (!merchantId) return;
-    const [local, operations] = await Promise.all([
-      offlineSqliteStore.listLocalCustomers(merchantId),
-      offlineSqliteStore.listOperations(merchantId),
-    ]);
-    setLocalCustomers(local);
-    setOfflineOperations(operations);
-  }, [merchantId]);
-
-  const syncQueue = useCallback(async () => {
-    if (!merchantId || queueRunning.current || networkConnected === false) return;
-    queueRunning.current = true;
-    setQueueBusy(true);
-    try {
-      const result = await syncPendingOperations(merchantId);
-      await refreshOfflineState();
-      if (result.syncedCount > 0) {
-        await refreshDashboardRef.current();
-        const syncedEntry = offlineOperationsRef.current.find((operation) =>
-          operation.state === SyncState.PENDING && operation.kind !== 'CUSTOMER',
-        );
-        if (syncedEntry) {
-          announce(`${syncedEntry.kind === 'REPAYMENT' ? 'Repayment' : 'Udhaar'} for ${syncedEntry.customerName} synced`);
-        }
-      }
-      if (result.nextAttemptAt !== null) {
-        if (queueTimer.current) clearTimeout(queueTimer.current);
-        queueTimer.current = setTimeout(() => { void syncQueue(); }, Math.max(0, result.nextAttemptAt - Date.now()));
-      }
-    } finally {
-      queueRunning.current = false;
-      setQueueBusy(false);
+  const voice = useVoiceRecorder(language, write.busy);
+  const {
+    recording,
+    recorderState,
+    voiceBusy,
+    voiceError,
+    setVoiceError,
+    extraction,
+    setExtraction,
+    onPressIn,
+    onPressOut,
+  } = voice;
+  const languageRef = useRef(language);
+  languageRef.current = language;
+  const afterQueueSync = useCallback(async (operations: Array<{ kind: OfflineOperation['kind']; customerName: string }>) => {
+    await refreshDashboard();
+    for (const operation of operations) {
+      if (operation.kind === 'CUSTOMER') continue;
+      const message = `${operation.kind === 'REPAYMENT' ? 'Repayment' : 'Udhaar'} for ${operation.customerName} synced`;
+      setSoundboxMessage(message);
+      try { Speech.speak(message, { language: languageRef.current, rate: 0.9 }); } catch { /* visual notice remains */ }
     }
-  }, [merchantId, networkConnected, refreshOfflineState]);
-
-  async function refreshDashboard() {
-    setLoading(true);
-    setLoadError(null);
-    const [merchantResponse, customerResponse] = await Promise.all([
-      api<MerchantSummary>('/v1/merchants/me'),
-      api<CustomerPage>('/v1/merchants/me/customers?limit=100'),
-    ]);
-    if (merchantResponse.ok) setSummary(merchantResponse.data);
-    if (customerResponse.ok) {
-      setCustomers(customerResponse.data.items);
-      setCustomerCursor(customerResponse.data.nextCursor);
-    }
-    if (!merchantResponse.ok || !customerResponse.ok) {
-      setLoadError([
-        !merchantResponse.ok ? merchantResponse.error.message : null,
-        !customerResponse.ok ? customerResponse.error.message : null,
-      ].filter(Boolean).join(' · '));
-    }
-    setLoading(false);
-  }
-  refreshDashboardRef.current = refreshDashboard;
-
-  async function loadMoreCustomers() {
-    if (!customerCursor || customersLoading) return;
-    setCustomersLoading(true);
-    const response = await api<CustomerPage>(`/v1/merchants/me/customers?limit=100&cursor=${encodeURIComponent(customerCursor)}`);
-    if (response.ok) {
-      setCustomers((current) => [...current, ...response.data.items]);
-      setCustomerCursor(response.data.nextCursor);
-    } else {
-      setLoadError(response.error.message);
-    }
-    setCustomersLoading(false);
-  }
-
-  const refreshDetail = useCallback(async (customer: MerchantCustomer) => {
-    const response = await api<KhataDetail>(`/v1/ledger/khata/${customer.id}?limit=50`);
-    if (!response.ok) {
-      setLoadError(response.error.message);
-      return;
-    }
-    setDetail(response.data);
-    setSelectedCustomer(response.data.khata);
-  }, []);
+  }, [refreshDashboard]);
+  const offlineQueue = useOfflineQueue(ownerUserId, afterQueueSync);
+  const {
+    networkConnected,
+    localCustomers,
+    offlineOperations,
+    queueBusy,
+    queueError,
+    refreshOfflineState,
+    syncQueue,
+    retryQueued,
+  } = offlineQueue;
 
   useEffect(() => {
     void refreshDashboard();
-    void refreshOfflineState().then(() => { void syncQueue(); });
-    void Network.getNetworkStateAsync().then((state) => {
-      setNetworkConnected(state.isConnected === true && state.isInternetReachable !== false);
-    }).catch(() => setNetworkConnected(null));
-    const subscription = Network.addNetworkStateListener((state) => {
-      const connected = state.isConnected === true && state.isInternetReachable !== false;
-      setNetworkConnected(connected);
-      if (connected) void syncQueue();
-    });
     return () => {
-      if (recordingTimer.current) clearTimeout(recordingTimer.current);
-      if (queueTimer.current) clearTimeout(queueTimer.current);
-      subscription.remove();
       void Speech.stop();
     };
-  }, [refreshDashboard, refreshOfflineState, syncQueue]);
+  }, [refreshDashboard]);
 
   useEffect(() => {
     // A model suggestion is never an implicit selection: the merchant must tap a khata.
@@ -224,7 +130,7 @@ export default function MerchantHome() {
       .filter((customer) => !customer.serverId || !serverIds.has(customer.serverId))
       .map((customer) => ({
         id: customer.serverId ?? customer.localId,
-        merchantId,
+        merchantId: summary?.merchant.id ?? '',
         customerId: customer.localId,
         displayName: customer.payload.displayName,
         customerName: customer.payload.name,
@@ -241,7 +147,7 @@ export default function MerchantHome() {
     return allCustomers.filter((customer) =>
       `${customer.displayName} ${customer.customerName} ${customer.customerPhone}`.toLocaleLowerCase('en-IN').includes(q),
     );
-  }, [customers, localCustomers, merchantId, search]);
+  }, [customers, localCustomers, search, summary?.merchant.id]);
 
   function announce(message: string) {
     setSoundboxMessage(message);
@@ -274,67 +180,6 @@ export default function MerchantHome() {
     if (selectedCustomer) await refreshDetail(selectedCustomer);
   }
 
-  async function startRecording() {
-    if (recording || voiceBusy || write.busy) return;
-    setVoiceError(null);
-    setExtraction(null);
-    stoppingRecording.current = false;
-    try {
-      const permission = await AudioModule.requestRecordingPermissionsAsync();
-      if (!permission.granted) {
-        setVoiceError('Microphone permission is needed. Allow it in Settings, or enter the transaction manually.');
-        return;
-      }
-      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
-      recordingActive.current = true;
-      setRecording(true);
-      recordingTimer.current = setTimeout(() => { void stopRecording(true); }, VOICE_LIMIT_MS);
-      if (!recordPressHeld.current) void stopRecording();
-    } catch {
-      setVoiceError('Could not start the microphone. Please enter the transaction manually.');
-      setRecording(false);
-    }
-  }
-
-  async function stopRecording(autoStopped = false) {
-    if (stoppingRecording.current || !recordingActive.current) return;
-    stoppingRecording.current = true;
-    recordingActive.current = false;
-    if (recordingTimer.current) clearTimeout(recordingTimer.current);
-    setRecording(false);
-    setVoiceBusy(true);
-    setVoiceError(null);
-    try {
-      await recorder.stop();
-      const uri = recorder.uri;
-      if (!uri) throw new Error('Recording is unavailable');
-      const audioBase64 = await new File(uri).base64();
-      if (audioBase64.length > AUDIO_BASE64_LIMIT) {
-        throw new Error('This recording is too large to upload. Try a shorter recording or enter it manually.');
-      }
-      const response = await api<VoiceExtraction>('/v1/voice/extract', {
-        method: 'POST',
-        body: { audioBase64, mimeType: 'audio/mp4', languageHint: language },
-      });
-      if (!response.ok) throw new Error(response.error.message);
-      setExtraction(response.data);
-      setEntryType(response.data.type === LedgerEntryType.REPAYMENT ? LedgerEntryType.REPAYMENT : LedgerEntryType.UDHAAR);
-      if (autoStopped) setVoiceError('Recording stopped at 30 seconds. Review the transcript before saving.');
-    } catch (error) {
-      setVoiceError(error instanceof Error ? error.message : 'Voice extraction failed. Enter the transaction manually.');
-    } finally {
-      setVoiceBusy(false);
-      stoppingRecording.current = false;
-      try {
-        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-      } catch {
-        // Ignore audio-mode cleanup failure; the next recording reconfigures it.
-      }
-    }
-  }
-
   function submitVoiceEntry() {
     const customer = filteredCustomers.find((item) => item.id === customerId);
     const candidate = extraction?.candidates.find((item) => item.merchantCustomerId === customerId);
@@ -348,10 +193,10 @@ export default function MerchantHome() {
     const localCustomerId = customer && 'offlineLocalId' in customer
       ? String(customer.offlineLocalId)
       : undefined;
-    if (!merchantId) return setVoiceError('Sign in before saving this entry.');
+    if (!ownerUserId) return setVoiceError('Sign in before saving this entry.');
     void runWrite(async () => {
       await offlineSqliteStore.enqueueLedger({
-        merchantId,
+        ownerUserId,
         operationId: txnId,
         kind: entryType,
         ...(localCustomerId ? { localCustomerId } : { merchantCustomerId }),
@@ -388,10 +233,10 @@ export default function MerchantHome() {
     const localCustomerId = 'offlineLocalId' in selectedCustomer
       ? String(selectedCustomer.offlineLocalId)
       : undefined;
-    if (!merchantId) return setLoadError('Sign in before saving this entry.');
+    if (!ownerUserId) return setLoadError('Sign in before saving this entry.');
     void runWrite(async () => {
       await offlineSqliteStore.enqueueLedger({
-        merchantId,
+        ownerUserId,
         operationId: txnId,
         kind: 'REPAYMENT',
         ...(localCustomerId ? { localCustomerId } : { merchantCustomerId: selectedCustomer.id }),
@@ -421,10 +266,10 @@ export default function MerchantHome() {
       name: newCustomerName.trim(),
       displayName: newCustomerDisplayName.trim() || newCustomerName.trim(),
     };
-    if (!merchantId) return setLoadError('Sign in before saving this customer.');
+    if (!ownerUserId) return setLoadError('Sign in before saving this customer.');
     void runWrite(async () => {
       await offlineSqliteStore.enqueueCustomer(
-        merchantId,
+        ownerUserId,
         localCustomerId,
         txnId,
         customerPayload,
@@ -448,14 +293,13 @@ export default function MerchantHome() {
     if (customer.offlineLocalId) {
       setDetail({ khata: customer, shopName: summary?.merchant.shopName ?? '', entries: [] });
     } else {
-      void refreshDetail(customer);
+      void refreshDetail(customer).then((result) => {
+        if (result) {
+          setDetail(result);
+          setSelectedCustomer(result.khata);
+        }
+      });
     }
-  }
-
-  async function retryQueued(operation: OfflineOperation) {
-    await offlineSqliteStore.retry(operation.id, merchantId);
-    await refreshOfflineState();
-    void syncQueue();
   }
 
   async function searchCustomersOnServer() {
@@ -464,7 +308,7 @@ export default function MerchantHome() {
       await refreshDashboard();
       return;
     }
-    const response = await api<CustomerPage>(`/v1/merchants/me/customers?limit=100&search=${encodeURIComponent(query)}`);
+    const response = await api<{ items: MerchantCustomer[]; nextCursor: string | null }>(`/v1/merchants/me/customers?limit=100&search=${encodeURIComponent(query)}`);
     if (response.ok) {
       setCustomers((current) => {
         const byId = new Map(current.map((customer) => [customer.id, customer]));
@@ -506,6 +350,7 @@ export default function MerchantHome() {
         </View>
       ) : null}
       {loadError ? <Notice message={loadError} onClose={() => setLoadError(null)} /> : null}
+      {queueError ? <View style={s.notice}><Text style={s.noticeText}>{queueError}</Text></View> : null}
       <View style={s.syncBar} accessibilityLiveRegion="polite">
         <Text style={s.syncText}>
           {networkConnected === false ? '● Offline · entries saved on this device / ऑफ़लाइन · एंट्री डिवाइस में सुरक्षित' :
@@ -523,10 +368,14 @@ export default function MerchantHome() {
                 {' · '}{operation.state === SyncState.PENDING ? 'Pending sync' : operation.state}
                 {operation.errorMessage ? ` · ${operation.errorMessage}` : ''}
               </Text>
-              {operation.state === SyncState.FAILED || operation.state === SyncState.CONFLICTED ? (
+              {(operation.state === SyncState.FAILED || operation.state === SyncState.CONFLICTED) &&
+              operation.errorCode !== 'DRAFT_DISCARDED' ? (
                 <Pressable onPress={() => { void retryQueued(operation); }} accessibilityRole="button">
                   <Text style={s.linkText}>Retry</Text>
                 </Pressable>
+              ) : null}
+              {operation.errorCode === 'DRAFT_DISCARDED' ? (
+                <Text style={s.queueText}>Start a new entry after correcting it</Text>
               ) : null}
             </View>
           ))}
@@ -547,8 +396,8 @@ export default function MerchantHome() {
               ))}
             </View>
             <Pressable
-              onPressIn={() => { recordPressHeld.current = true; void startRecording(); }}
-              onPressOut={() => { recordPressHeld.current = false; if (recordingActive.current) void stopRecording(); }}
+              onPressIn={onPressIn}
+              onPressOut={onPressOut}
               disabled={voiceBusy || write.busy}
               accessibilityRole="button"
               accessibilityLabel={recording ? 'Recording. Release to stop' : 'Hold to record a voice transaction'}
@@ -656,18 +505,7 @@ export default function MerchantHome() {
         ) : null}
 
         {tab === 'Credit' ? (
-          <ScrollView contentContainerStyle={s.scrollContent}>
-            <Text style={s.heading}>Shop credit / दुकान की साख</Text>
-            <Text style={s.subtitle}>Your verified khata activity / आपके खाते की जानकारी</Text>
-            <SummaryCards summary={summary} />
-            <View style={s.card}>
-              <Text style={s.cardTitle}>What these numbers mean / इनका अर्थ</Text>
-              <Text style={s.bodyText}>Outstanding and late-customer counts come from the server. Late is an aging indicator, not a contractual due date.</Text>
-              <Text style={s.bodyTextHindi}>बकाया राशि और देर वाले ग्राहकों की संख्या सर्वर से आती है। यह जानकारी ऋण मंज़ूरी नहीं है।</Text>
-              <Text style={s.caption}>On-time and due-soon totals are not available from the API yet.</Text>
-              <Text style={s.caption}>Credit shortlist is not available yet. No credit score or approval is calculated on this device.</Text>
-            </View>
-          </ScrollView>
+          <CreditTab />
         ) : null}
 
         {tab === 'Profile' ? (
