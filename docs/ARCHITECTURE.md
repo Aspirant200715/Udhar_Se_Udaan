@@ -128,7 +128,7 @@ Rules: any failure rolls back the whole transaction; nothing returns success bef
 
 ## 7. Offline-first ledger (merchant app)
 
-Draft entries are stored on the device with a client-generated `clientTxnId` and state `PENDING`. A sync queue sends them oldest first with the same `clientTxnId` + idempotency key, exponential backoff with jitter (1 s → 60 s cap), and marks `SYNCED` only after the server returns the entry. `FAILED` (validation) and `CONFLICTED` (e.g. customer was merged) stay visible with a manual retry. Pending entries are drawn differently from server-confirmed ones and never shown as part of the official balance. The queue survives app restarts.
+Draft entries and offline-created customers are stored in the merchant app's SQLite database before any network write. Each ledger operation retains one client-generated `clientTxnId` and matching idempotency key. The queue sends operations oldest first; ledger entries referencing locally-created customers wait until the customer has synced and acquired a server ID. Retries use exponential backoff with jitter (1 s → 60 s cap), resume on connectivity and app restart, and preserve IDs across uncertain outcomes. Validation errors stay `FAILED`; missing/merged customers and other non-retryable resource conflicts stay `CONFLICTED`. Transient errors retry automatically and become visible `FAILED` items after eight attempts; failed and conflicted rows remain available for manual retry. Pending queue entries are clearly separate from server ledger history and are never included in the official balance. SQLite rows are scoped to the signed-in user; authentication tokens remain in SecureStore.
 
 ## 8. Auth, security and privacy
 
