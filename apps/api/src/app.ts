@@ -8,7 +8,7 @@ import { AppError } from './lib/errors';
 import { prisma } from './lib/db';
 import { startIdempotencyCleanup } from './lib/idempotency';
 import { modules } from './modules';
-import type { AuthModuleOptions } from './modules/auth/routes';
+import { createOtpStore, type AuthModuleOptions } from './modules/auth/routes';
 
 export function errorLogFields(err: Error, isProduction: boolean) {
   const fields: { errorType: string; errorCode?: string; stack?: string } = {
@@ -94,6 +94,7 @@ export function buildApp(opts: BuildAppOptions = {}) {
     await stopCleanup?.();
   });
 
-  for (const plugin of modules) app.register(plugin, { otpStore: opts.otpStore });
+  const otpStore = opts.otpStore ?? createOtpStore();
+  for (const plugin of modules) app.register(plugin, { otpStore });
   return app;
 }

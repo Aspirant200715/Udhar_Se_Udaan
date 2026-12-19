@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ShortlistBand } from '@udaan/shared';
-import { computeRepaymentFeatures, scoreEntries, type AssessmentEntry } from './score';
+import { computeRepaymentFeatures, scoreEntries, withBalanceGuard, type AssessmentEntry } from './score';
 
 const now = new Date('2026-12-19T12:00:00.000Z');
 const day = 24 * 60 * 60 * 1000;
@@ -122,6 +122,23 @@ describe('repayment intelligence scoring', () => {
     const features = computeRepaymentFeatures([disputedOldDebt], now);
 
     expect(features.oldestOpenTabDays).toBe(45);
+  });
+
+  it('reports the true age of the oldest open acknowledged tab for the lender, skipping disputed tabs', () => {
+    const disputedOld = entry('disputed-old', { customerAck: 'DISPUTED', createdAt: new Date(now.getTime() - 90 * day) });
+    const pendingOld = entry('pending-old', { customerAck: 'PENDING', createdAt: new Date(now.getTime() - 80 * day) });
+    const acknowledged = entry('ack', { createdAt: new Date(now.getTime() - 10 * day) });
+    const features = computeRepaymentFeatures([disputedOld, pendingOld, acknowledged], now);
+    expect(features.oldestOpenTabDays).toBe(90);
+    expect(features.oldestAcknowledgedOpenTabAgeDays).toBe(10);
+  });
+
+  it('reports no open tab when the khata balance is zero (tab written off by an adjustment)', () => {
+    const writtenOff = entry('written-off', { createdAt: new Date(now.getTime() - 70 * day) });
+    const features = computeRepaymentFeatures([writtenOff], now);
+    expect(features.oldestOpenTabDays).toBe(70);
+    expect(withBalanceGuard(features, 0)).toMatchObject({ oldestOpenTabDays: null, oldestAcknowledgedOpenTabAgeDays: null });
+    expect(withBalanceGuard(features, 500)).toBe(features);
   });
 
   it('uses deterministic reason codes, bands, and bounded scores for sufficient history', () => {
