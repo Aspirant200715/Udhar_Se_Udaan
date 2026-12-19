@@ -731,6 +731,7 @@ paths:
         - auth
       security: []
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -800,6 +801,7 @@ paths:
         - auth
       security: []
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -1070,6 +1072,7 @@ paths:
           name: Idempotency-Key
           in: header
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -1158,6 +1161,7 @@ paths:
       security:
         - bearerAuth: []
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -1166,7 +1170,7 @@ paths:
                 audioBase64:
                   type: string
                   minLength: 1
-                  maxLength: 1000000
+                  maxLength: 900000
                 mimeType:
                   type: string
                   enum:
@@ -1254,6 +1258,7 @@ paths:
           name: Idempotency-Key
           in: header
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -1479,6 +1484,7 @@ paths:
           name: Idempotency-Key
           in: header
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -1593,6 +1599,7 @@ paths:
           name: Idempotency-Key
           in: header
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -1709,7 +1716,7 @@ paths:
     get:
       operationId: getLedgerKhataByMerchantCustomerId
       summary: Khata history with repayment allocations
-      description: "Merchant JWT (own khatas) or customer JWT (own khatas). Owner: @Karthikeya63056, issue #5."
+      description: "Merchant JWT for its own khatas, or customer JWT for their own khatas. Owner: @Karthikeya63056, issue #5."
       tags:
         - ledger
       security:
@@ -1916,6 +1923,7 @@ paths:
           name: id
           in: path
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -2303,6 +2311,7 @@ paths:
           name: Idempotency-Key
           in: header
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -2479,6 +2488,7 @@ paths:
           name: Idempotency-Key
           in: header
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -2629,6 +2639,7 @@ paths:
           name: Idempotency-Key
           in: header
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -2782,6 +2793,7 @@ paths:
           name: Idempotency-Key
           in: header
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -2891,6 +2903,7 @@ paths:
           name: Idempotency-Key
           in: header
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -2982,7 +2995,7 @@ paths:
     get:
       operationId: getPaymentsById
       summary: Payment status, used to reconcile after a timeout
-      description: "Merchant JWT (own khatas) or customer JWT (own khatas). Owner: @Aspirant200715, issue #13."
+      description: "Customer JWT for payments they made, or merchant JWT for payments they received. Owner: @Aspirant200715, issue #13."
       tags:
         - payments
       security:

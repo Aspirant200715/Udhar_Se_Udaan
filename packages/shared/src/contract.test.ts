@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { OPENAPI_PATH, buildOpenApiYaml } from '../scripts/openapi';
+import { OPENAPI_PATH, buildOpenApiYaml, normalizeEol } from '../scripts/openapi';
+import { buildOpenApiDocument } from '../scripts/openapi';
 import {
-  AckEntryBody, CreateCustomerBody, CreateLedgerEntryBody, CreatePaymentBody, GrantConsentBody, LedgerEntrySchema,
+  API_BODY_LIMIT_BYTES, AckEntryBody, MAX_AUDIO_BASE64_CHARS, CreateCustomerBody, CreateLedgerEntryBody, CreatePaymentBody, GrantConsentBody, LedgerEntrySchema,
   OtpVerifyBody, PageQuery, ROUTES, RecordRepaymentBody, routeErrors,
 } from './index';
 
@@ -95,15 +96,33 @@ describe('route table', () => {
   });
 
   it('matches docs/API.md exactly, including idempotency marks', () => {
-    const md = readFileSync(resolve(__dirname, '../../../docs/API.md'), 'utf8');
+    const md = normalizeEol(readFileSync(resolve(__dirname, '../../../docs/API.md'), 'utf8'));
     const documented = [...md.matchAll(/^\| (GET|POST) `([^`]+)`( 🔑)? \|/gm)].map((m) => `${m[1]} ${m[2]}${m[3] ? ' key' : ''}`);
     const fromTable = ROUTES.map((r) => `${r.method} ${r.path}${r.idempotent ? ' key' : ''}`);
     expect([...documented].sort()).toEqual([...fromTable].sort());
   });
 });
 
+describe('voice upload size', () => {
+  it('fails schema validation before the API body limit is reached', () => {
+    const jsonOverhead = 1_000; // keys, mimeType, languageHint, quotes
+    expect(MAX_AUDIO_BASE64_CHARS + jsonOverhead).toBeLessThan(API_BODY_LIMIT_BYTES);
+  });
+});
+
 describe('docs/openapi.yaml', () => {
+  it('marks every request body as required', () => {
+    const doc = buildOpenApiDocument() as unknown as { paths: Record<string, Record<string, { requestBody?: { required?: boolean } }>> };
+    const bodies = Object.values(doc.paths).flatMap((ops) => Object.values(ops)).filter((op) => op.requestBody);
+    expect(bodies.length).toBe(ROUTES.filter((r) => r.body).length);
+    for (const op of bodies) expect(op.requestBody?.required).toBe(true);
+  });
+
   it('is up to date with the route table', () => {
-    expect(readFileSync(OPENAPI_PATH, 'utf8')).toBe(buildOpenApiYaml());
+    expect(normalizeEol(readFileSync(OPENAPI_PATH, 'utf8'))).toBe(buildOpenApiYaml());
+  });
+
+  it('ignores CRLF line endings from a Windows checkout', () => {
+    expect(normalizeEol('a\r\nb\r\n')).toBe('a\nb\n');
   });
 });

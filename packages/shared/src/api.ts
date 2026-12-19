@@ -35,7 +35,14 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   RATE_LIMITED: 429, INTERNAL: 500,
 };
 
-/** Header every money-moving POST must carry. Generated on the client, reused on retry. */
+/**
+ * Required on every POST that creates a financial record (see `idempotent` in routes.ts).
+ * Generated on the client, reused on retry. State-transition POSTs (confirm, ack, revoke, settle)
+ * don't take it: they are idempotent through a status check or unique constraint instead.
+ */
+/** Max request body the API accepts (Fastify bodyLimit). */
+export const API_BODY_LIMIT_BYTES = 1_000_000;
+
 export const IDEMPOTENCY_HEADER = 'Idempotency-Key';
 export const REQUEST_ID_HEADER = 'X-Request-Id';
 

@@ -12,8 +12,9 @@ import {
   RequestAssessmentBody, ReverseEntryBody, VoiceExtractBody,
 } from './schemas';
 
-// The API contract as data. docs/openapi.yaml is generated from this table, and the API
-// registers its routes from it, so the spec and the server cannot drift apart.
+// The API contract as data. docs/openapi.yaml is generated from this table (CI checks it is fresh).
+// The API route modules are still stubs; when #3, #5 and later issues implement them they should
+// validate with these schemas so the server and the spec stay in step.
 
 export type Caller = 'public' | 'merchant' | 'customer' | 'merchant_or_customer' | 'admin' | 'internal';
 export type Owner = 'Aspirant200715' | 'Karthikeya63056';
@@ -28,6 +29,8 @@ export type RouteDef = {
   caller: Caller;
   /** Requires the Idempotency-Key header; a retry with the same key replays the first response. */
   idempotent: boolean;
+  /** Overrides the generic caller text in the spec when access needs more detail. */
+  access?: string;
   params?: z.AnyZodObject;
   query?: z.AnyZodObject;
   body?: z.ZodTypeAny;
@@ -126,7 +129,7 @@ export const ROUTES: RouteDef[] = [
   { method: 'POST', path: '/v1/ledger/entries/:id/confirm', summary: 'Confirm a draft; updates the balance once', owner: K, issue: 5, caller: 'merchant', idempotent: false, params: IdParams, response: ConfirmResult, errors: ['NOT_FOUND', 'INVALID_STATE_TRANSITION', 'VERSION_MISMATCH'] },
   { method: 'POST', path: '/v1/ledger/entries/:id/reverse', summary: 'Reverse a confirmed entry with a linked counter entry', owner: K, issue: 5, caller: 'merchant', idempotent: true, params: IdParams, body: ReverseEntryBody, response: ReverseResult, errors: ['NOT_FOUND', 'INVALID_STATE_TRANSITION', 'CONFLICT'] },
   { method: 'POST', path: '/v1/ledger/repayments', summary: 'Record a full or partial repayment', owner: K, issue: 6, caller: 'merchant', idempotent: true, body: RecordRepaymentBody, response: RepaymentResult, errors: ['NOT_FOUND', 'OVERPAYMENT'] },
-  { method: 'GET', path: '/v1/ledger/khata/:merchantCustomerId', summary: 'Khata history with repayment allocations', owner: K, issue: 5, caller: 'merchant_or_customer', idempotent: false, params: KhataParams, query: PageQuery, response: KhataDetail, errors: ['NOT_FOUND'] },
+  { method: 'GET', path: '/v1/ledger/khata/:merchantCustomerId', summary: 'Khata history with repayment allocations', owner: K, issue: 5, caller: 'merchant_or_customer', access: 'Merchant JWT for its own khatas, or customer JWT for their own khatas.', idempotent: false, params: KhataParams, query: PageQuery, response: KhataDetail, errors: ['NOT_FOUND'] },
   { method: 'POST', path: '/v1/ledger/entries/:id/ack', summary: 'Customer acknowledges or disputes an entry', owner: K, issue: 5, caller: 'customer', idempotent: false, params: IdParams, body: AckEntryBody, response: LedgerEntrySchema, errors: ['NOT_FOUND', 'INVALID_STATE_TRANSITION'] },
   { method: 'GET', path: '/v1/ledger/my-khatas', summary: "All of the customer's khatas", owner: K, issue: 5, caller: 'customer', idempotent: false, response: z.array(MyKhata) },
   { method: 'GET', path: '/v1/ledger/consistency', summary: 'Recompute cached balances and report drift', owner: K, issue: 6, caller: 'admin', idempotent: false, response: ConsistencyReport },
@@ -148,7 +151,7 @@ export const ROUTES: RouteDef[] = [
 
   // payments (#13)
   { method: 'POST', path: '/v1/payments', summary: 'Pay a merchant QR from the Postpaid line', owner: A, issue: 13, caller: 'customer', idempotent: true, body: CreatePaymentBody, response: PaymentAttemptSchema, errors: ['NOT_FOUND', 'INSUFFICIENT_CREDIT', 'INVALID_STATE_TRANSITION'] },
-  { method: 'GET', path: '/v1/payments/:id', summary: 'Payment status, used to reconcile after a timeout', owner: A, issue: 13, caller: 'merchant_or_customer', idempotent: false, params: IdParams, response: PaymentWithSettlement, errors: ['NOT_FOUND'] },
+  { method: 'GET', path: '/v1/payments/:id', summary: 'Payment status, used to reconcile after a timeout', owner: A, issue: 13, caller: 'merchant_or_customer', access: 'Customer JWT for payments they made, or merchant JWT for payments they received.', idempotent: false, params: IdParams, response: PaymentWithSettlement, errors: ['NOT_FOUND'] },
   { method: 'POST', path: '/v1/payments/:id/settle', summary: 'Simulated merchant settlement (duplicate calls are no-ops)', owner: A, issue: 13, caller: 'internal', idempotent: false, params: IdParams, response: MerchantSettlementSchema, errors: ['NOT_FOUND', 'INVALID_STATE_TRANSITION'] },
   { method: 'GET', path: '/v1/merchants/me/payments', summary: 'Postpaid payments received and their settlement', owner: A, issue: 13, caller: 'merchant', idempotent: false, query: PageQuery, response: page(PaymentWithSettlement) },
 ];

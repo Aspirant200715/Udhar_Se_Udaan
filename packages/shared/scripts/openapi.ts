@@ -36,7 +36,7 @@ const CALLER_TEXT: Record<S.Caller, string> = {
   public: 'Public.',
   merchant: 'Merchant JWT; only the caller\'s own merchant data.',
   customer: 'Customer JWT; only the caller\'s own data.',
-  merchant_or_customer: 'Merchant JWT (own khatas) or customer JWT (own khatas).',
+  merchant_or_customer: 'Merchant or customer JWT; only records the caller is party to.',
   admin: 'ADMIN role only. Not exposed in the app.',
   internal: 'Internal simulation hook, ADMIN role only. Never called by the app.',
 };
@@ -92,14 +92,14 @@ export function buildOpenApiDocument() {
       path: toOpenApiPath(r.path),
       operationId: operationId(r),
       summary: r.summary,
-      description: `${CALLER_TEXT[r.caller]}${r.idempotent ? ' Requires `Idempotency-Key`.' : ''} Owner: @${r.owner}, issue #${r.issue}.`,
+      description: `${r.access ?? CALLER_TEXT[r.caller]}${r.idempotent ? ' Requires `Idempotency-Key`.' : ''} Owner: @${r.owner}, issue #${r.issue}.`,
       tags: [r.path.split('/')[2] ?? 'misc'],
       security: r.caller === 'public' ? [] : [{ bearerAuth: [] }],
       request: {
         ...(r.params ? { params: r.params } : {}),
         ...(r.query ? { query: r.query } : {}),
         ...(headers ? { headers } : {}),
-        ...(r.body ? { body: { content: { 'application/json': { schema: r.body } } } } : {}),
+        ...(r.body ? { body: { required: true, content: { 'application/json': { schema: r.body } } } } : {}),
       },
       responses,
     });
@@ -118,6 +118,9 @@ export function buildOpenApiDocument() {
   });
 }
 
+/** Git on Windows may check text files out with CRLF; compare content, not line endings. */
+export const normalizeEol = (s: string) => s.replace(/\r\n/g, '\n');
+
 export function buildOpenApiYaml(): string {
   return '# Generated file. Edit packages/shared/src/routes.ts and run `npm run openapi -w packages/shared`.\n' +
     stringify(buildOpenApiDocument(), { lineWidth: 0 });
@@ -126,7 +129,7 @@ export function buildOpenApiYaml(): string {
 if (require.main === module) {
   const yaml = buildOpenApiYaml();
   if (process.argv.includes('--check')) {
-    const current = readFileSync(OPENAPI_PATH, 'utf8');
+    const current = normalizeEol(readFileSync(OPENAPI_PATH, 'utf8'));
     if (current !== yaml) {
       console.error('docs/openapi.yaml is out of date. Run: npm run openapi -w packages/shared');
       process.exit(1);

@@ -3,8 +3,8 @@ import { CustomerAck, EntrySource, LedgerEntryDirection, LedgerEntryType } from 
 import { ConsentScope } from './models';
 import { ClientTxnId, Id, Otp, PaiseAmount, Phone } from './primitives';
 
-// Request body / query schemas. The API validates with these and the app builds forms from them,
-// so a request the app can construct is a request the API accepts.
+// Request body / query schemas, meant to be used for API validation (as routes are implemented)
+// and app forms, so a request the app can construct is a request the API accepts.
 
 // ---- auth (#3) ----
 export const OtpRequestBody = z.object({ phone: Phone });
@@ -29,9 +29,14 @@ export const CustomerListQuery = z.object({
 export type CustomerListQuery = z.infer<typeof CustomerListQuery>;
 
 // ---- voice (#7) ----
-/** Base64 audio keeps the RN client simple; the 1 MB body limit caps clips at roughly 45 s of m4a. */
+/**
+ * Base64 audio keeps the RN client simple. Capped below the API's 1 MB body limit so an oversized clip
+ * fails validation (VALIDATION_FAILED) instead of hitting the body limit: 900,000 chars ≈ 675 KB of audio,
+ * about 80 s at 64 kbps AAC.
+ */
+export const MAX_AUDIO_BASE64_CHARS = 900_000;
 export const VoiceExtractBody = z.object({
-  audioBase64: z.string().min(1).max(1_000_000),
+  audioBase64: z.string().min(1).max(MAX_AUDIO_BASE64_CHARS),
   mimeType: z.enum(['audio/m4a', 'audio/mp4', 'audio/aac', 'audio/wav', 'audio/webm']),
   languageHint: z.enum(['hi-IN', 'kn-IN', 'en-IN']).optional(),
 });
