@@ -29,6 +29,7 @@ export type RepaymentFeatures = {
   disputeCount: number;
   historyDays: number;
   eligibleUdhaarCount: number;
+  oldestOpenTabDays: number | null;
 };
 
 export type ScoredAssessment = {
@@ -48,6 +49,27 @@ export function computeRepaymentFeatures(entries: AssessmentEntry[], now: Date):
   const eligibleIds = new Set(eligible.map((entry) => entry.id));
   const udhaars = eligible.filter((entry) => entry.type === 'UDHAAR');
   const repayments = eligible.filter((entry) => entry.type === 'REPAYMENT');
+  const outstandingDebts = effective.filter((entry) =>
+    entry.type === 'UDHAAR' || (entry.type === 'ADJUSTMENT' && entry.direction === 'INCREASE'),
+  );
+  const outstandingDebtIds = new Set(outstandingDebts.map((entry) => entry.id));
+  const effectiveRepayments = effective.filter((entry) => entry.type === 'REPAYMENT');
+  const outstandingAllocations = new Map<string, number>();
+  for (const repayment of effectiveRepayments) {
+    for (const allocation of repayment.allocationsAsRepayment) {
+      if (!outstandingDebtIds.has(allocation.udhaarEntryId)) continue;
+      outstandingAllocations.set(
+        allocation.udhaarEntryId,
+        (outstandingAllocations.get(allocation.udhaarEntryId) ?? 0) + allocation.amountPaise,
+      );
+    }
+  }
+  const oldestOpenTab = outstandingDebts
+    .filter((debt) => {
+      const remainingPaise = debt.amountPaise - (outstandingAllocations.get(debt.id) ?? 0);
+      return remainingPaise > 0 && debt.createdAt.getTime() < now.getTime() - 30 * DAY_MS;
+    })
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())[0];
   const allocationRows: Array<{ debtId: string; repaymentId: string; amountPaise: number; repaidAt: Date }> = [];
 
   for (const repayment of repayments) {
@@ -112,6 +134,9 @@ export function computeRepaymentFeatures(entries: AssessmentEntry[], now: Date):
     disputeCount: disputes,
     historyDays: oldest === undefined ? 0 : Math.max(0, Math.floor((now.getTime() - oldest) / DAY_MS)),
     eligibleUdhaarCount: udhaars.length,
+    oldestOpenTabDays: oldestOpenTab
+      ? Math.max(0, Math.floor((now.getTime() - oldestOpenTab.createdAt.getTime()) / DAY_MS))
+      : null,
   };
 }
 

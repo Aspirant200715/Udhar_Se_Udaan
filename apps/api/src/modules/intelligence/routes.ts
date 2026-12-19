@@ -18,7 +18,7 @@ const routes: FastifyPluginAsync = async (app) => {
     const merchantId = authOf(req).merchantId;
     if (!merchantId) throw new AppError('FORBIDDEN', 'Merchant profile not found');
 
-    const [khatas, outstanding, lateCustomerCount] = await Promise.all([
+    const [khatas, outstanding] = await Promise.all([
       prisma.merchantCustomer.findMany({
         where: { merchantId },
         orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
@@ -35,18 +35,6 @@ const routes: FastifyPluginAsync = async (app) => {
       prisma.merchantCustomer.aggregate({
         where: { merchantId },
         _sum: { outstandingPaise: true },
-      }),
-      prisma.merchantCustomer.count({
-        where: {
-          merchantId,
-          outstandingPaise: { gt: 0 },
-          entries: {
-            some: {
-              status: 'CONFIRMED',
-              createdAt: { lt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
-            },
-          },
-        },
       }),
     ]);
 
@@ -69,6 +57,7 @@ const routes: FastifyPluginAsync = async (app) => {
     }));
     const repaidTabs = scoredItems.reduce((sum, item) => sum + item.features.repaidTabs, 0);
     const onTimeTabs = scoredItems.reduce((sum, item) => sum + item.features.onTimeTabs, 0);
+    const lateCustomerCount = scoredItems.filter((item) => item.features.oldestOpenTabDays !== null).length;
 
     scoredItems.sort((a, b) =>
       bandOrder.indexOf(a.assessment.band) - bandOrder.indexOf(b.assessment.band) ||

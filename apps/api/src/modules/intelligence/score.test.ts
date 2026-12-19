@@ -90,6 +90,40 @@ describe('repayment intelligence scoring', () => {
     expect(features.onTimeTabs).toBe(1);
   });
 
+  it('does not mark a khata late based on a fully repaid old tab when its open tab is recent', () => {
+    const oldDebt = entry('old-debt', {
+      amountPaise: 5_000,
+      createdAt: new Date(now.getTime() - 60 * day),
+    });
+    const oldRepayment = entry('old-repayment', {
+      type: 'REPAYMENT',
+      amountPaise: 5_000,
+      createdAt: new Date(now.getTime() - 55 * day),
+      confirmedAt: new Date(now.getTime() - 55 * day),
+      allocationsAsRepayment: [{ udhaarEntryId: oldDebt.id, amountPaise: oldDebt.amountPaise }],
+    });
+    const recentDebt = entry('recent-debt', {
+      amountPaise: 3_000,
+      createdAt: new Date(now.getTime() - day),
+    });
+
+    const features = computeRepaymentFeatures([oldDebt, oldRepayment, recentDebt], now);
+
+    expect(features.oldestOpenTabDays).toBeNull();
+  });
+
+  it('uses confirmed outstanding tabs for late aging regardless of customer acknowledgement', () => {
+    const disputedOldDebt = entry('disputed-old-debt', {
+      amountPaise: 5_000,
+      customerAck: 'DISPUTED',
+      createdAt: new Date(now.getTime() - 45 * day),
+    });
+
+    const features = computeRepaymentFeatures([disputedOldDebt], now);
+
+    expect(features.oldestOpenTabDays).toBe(45);
+  });
+
   it('uses deterministic reason codes, bands, and bounded scores for sufficient history', () => {
     const debts = [0, 1, 2].map((index) => entry(`tab-${index}`, {
       createdAt: new Date(now.getTime() - (20 - index * 5) * day),
