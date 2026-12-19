@@ -93,6 +93,8 @@ describe.skipIf(!hasDatabase)('Postpaid payments, settlement and repayment API',
     shop = await makeShop();
     otherShop = await makeShop();
     app = buildApp();
+    // Simulates a connection dropped after the server committed: the client gets no body.
+    app.addHook('onSend', async (req, _reply, payload) => (req.headers['x-test-drop-response'] ? '' : payload));
     await app.ready();
   }, TIMEOUT);
 
@@ -175,8 +177,17 @@ describe.skipIf(!hasDatabase)('Postpaid payments, settlement and repayment API',
     const buyer = await makeBuyer(50_000);
     const key = randomUUID();
     const clientTxnId = `pay-${randomUUID()}`;
+    const lost = await app.inject({
+      method: 'POST',
+      url: '/v1/payments',
+      headers: { authorization: `Bearer ${buyer.token}`, [IDEMPOTENCY_HEADER]: key, 'x-test-drop-response': '1' },
+      payload: { merchantQr: shop.qr, amountPaise: 10_000, clientTxnId },
+    });
+    expect(lost.body).toBe('');
+    // The commit happened, but the client never saw the payment id. It retries with the same key.
     const first = await pay(buyer, 10_000, { key, clientTxnId });
-    // Response lost after commit: the client retries with the same key and gets the stored result.
+    expect(first.json().data.status).toBe('AUTHORIZED');
+    expect(await prisma.paymentAttempt.count({ where: { accountId: buyer.accountId } })).toBe(1);
     const replay = await pay(buyer, 10_000, { key, clientTxnId });
     expect(replay.json().data).toEqual(first.json().data);
     // Key lost too: same clientTxnId under a new key still finds the same payment.
@@ -185,9 +196,9 @@ describe.skipIf(!hasDatabase)('Postpaid payments, settlement and repayment API',
 
     const racedTxn = `pay-${randomUUID()}`;
     const raced = await Promise.all(Array.from({ length: 4 }, () => pay(buyer, 10_000, { clientTxnId: racedTxn })));
-    for (const r of raced) {
-      if (r.statusCode !== 200) expect(r.json().error.code).toBe('REQUEST_IN_PROGRESS');
-    }
+    // The account lock makes every parallel retry wait for the first and get the same payment.
+    expect(raced.every((r) => r.statusCode === 200)).toBe(true);
+    expect(new Set(raced.map((r) => r.json().data.id)).size).toBe(1);
     expect(await prisma.paymentAttempt.count({ where: { accountId: buyer.accountId } })).toBe(2);
     expect((await account(buyer)).availablePaise).toBe(30_000);
     await expectNoDrift(buyer);
@@ -230,6 +241,49 @@ describe.skipIf(!hasDatabase)('Postpaid payments, settlement and repayment API',
     expect((await reverse(payment.id)).json().error.code).toBe('INVALID_STATE_TRANSITION');
     expect((await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('AUTHORIZED');
     await expectNoDrift(buyer);
+  }, TIMEOUT);
+
+  it('refuses to reverse a partly or fully repaid purchase while a later purchase keeps the balance high', async () => {
+    const buyer = await makeBuyer(50_000);
+    const older = (await pay(buyer, 10_000)).json().data;
+    const newer = (await pay(buyer, 20_000)).json().data;
+    await repay(buyer, 5_000); // oldest first: the older purchase is half repaid
+    expect((await reverse(older.id)).json().error.code).toBe('INVALID_STATE_TRANSITION');
+    await repay(buyer, 5_000); // now fully repaid, outstanding 20_000 still covers its amount
+    expect((await reverse(older.id)).json().error.code).toBe('INVALID_STATE_TRANSITION');
+    expect((await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: older.id } })).status).toBe('AUTHORIZED');
+    // The newer purchase has nothing repaid, so it can be reversed.
+    expect((await reverse(newer.id)).json().data.status).toBe('REVERSED');
+    expect(await account(buyer)).toMatchObject({ outstandingPaise: 0, availablePaise: 50_000 });
+    await expectNoDrift(buyer);
+  }, TIMEOUT);
+
+  it('applies one repayment when the same full repayment is submitted twice in parallel', async () => {
+    const buyer = await makeBuyer(50_000);
+    await pay(buyer, 10_000);
+    const clientTxnId = `rep-${randomUUID()}`;
+    const results = await Promise.all([repay(buyer, 10_000, { clientTxnId }), repay(buyer, 10_000, { clientTxnId })]);
+    expect(results.map((r) => r.statusCode)).toEqual([200, 200]);
+    expect(results[0]!.json().data.repayment.id).toBe(results[1]!.json().data.repayment.id);
+    expect(await prisma.postpaidRepayment.count({ where: { accountId: buyer.accountId } })).toBe(1);
+    expect(await account(buyer)).toMatchObject({ outstandingPaise: 0, availablePaise: 50_000 });
+    await expectNoDrift(buyer);
+  }, TIMEOUT);
+
+  it('keeps balances exact when the account is suspended while purchases are in flight', async () => {
+    for (let round = 0; round < 3; round++) {
+      const buyer = await makeBuyer(50_000);
+      const [purchases] = await Promise.all([
+        Promise.all(Array.from({ length: 3 }, () => pay(buyer, 5_000))),
+        prisma.postpaidAccount.update({ where: { id: buyer.accountId }, data: { status: 'SUSPENDED' } }),
+      ]);
+      const authorized = purchases.filter((r) => r.json().data.status === 'AUTHORIZED').length;
+      for (const r of purchases.filter((x) => x.json().data.status !== 'AUTHORIZED')) {
+        expect(r.json().data).toMatchObject({ status: 'FAILED', failureReason: 'ACCOUNT_NOT_ACTIVE' });
+      }
+      expect((await account(buyer)).outstandingPaise).toBe(authorized * 5_000);
+      await expectNoDrift(buyer);
+    }
   }, TIMEOUT);
 
   it('fails purchases on a suspended account but still accepts repayments', async () => {

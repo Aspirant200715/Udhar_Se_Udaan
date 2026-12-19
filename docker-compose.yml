@@ -5,7 +5,7 @@ services:
       POSTGRES_USER: udaan
       POSTGRES_PASSWORD: udaan
       POSTGRES_DB: udaan
-    ports: ["${DB_PORT:-5432}:5432"]
+    ports: ["127.0.0.1:${DB_PORT:-5432}:5432"] # loopback only: the DB bypasses API auth and audit
     volumes: [dbdata:/var/lib/postgresql/data]
 volumes:
   dbdata:

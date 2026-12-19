@@ -45,10 +45,11 @@ const routes: FastifyPluginAsync = async (app) => {
     const existing = await tx.postpaidAccount.findUnique({ where: { customerId }, select: { id: true } });
     if (existing) throw new AppError('CONFLICT', 'You already have a Postpaid account');
 
-    // Expiry is checked against the database clock in the same statement that accepts.
+    // Expiry is checked against the database clock at this statement (clock_timestamp, not the
+    // transaction-start now(), which would let an offer through after waiting on the Customer lock).
     const accepted = await tx.$executeRaw`
-      UPDATE "CreditOffer" SET "status" = 'ACCEPTED', "acceptedAt" = now(), "version" = "version" + 1
-      WHERE "id" = ${offer.id} AND "status" = 'OFFERED' AND "expiresAt" > now()`;
+      UPDATE "CreditOffer" SET "status" = 'ACCEPTED', "acceptedAt" = clock_timestamp(), "version" = "version" + 1
+      WHERE "id" = ${offer.id} AND "status" = 'OFFERED' AND "expiresAt" > clock_timestamp()`;
     if (accepted !== 1) throw new AppError('OFFER_EXPIRED', 'This offer expired before it could be accepted.');
 
     let account;

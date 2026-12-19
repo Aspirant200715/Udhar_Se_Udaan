@@ -7,7 +7,7 @@ import { prisma, type Tx } from '../../lib/db';
 import { AppError } from '../../lib/errors';
 import { contract, route } from '../../lib/route';
 import { withTxRetry } from '../../lib/tx';
-import { accountView } from '../credit/service';
+import { accountView, allocateRepayments, purchaseHistory } from '../credit/service';
 
 // Owner: @Aspirant200715 · Issue #13
 // QR purchase on the Postpaid line, payment state machine, simulated settlement, Postpaid repayment.
@@ -24,6 +24,8 @@ const routes: FastifyPluginAsync = async (app) => {
     if (!account) throw new AppError('NOT_FOUND', 'No Postpaid account yet');
     const merchant = await tx.merchant.findUnique({ where: { qrCode: body.merchantQr.trim() }, select: { id: true } });
     if (!merchant) throw new AppError('NOT_FOUND', 'This QR code does not belong to a shop on Udaan');
+    // Serializes this account's purchases, so a retry with the same clientTxnId always sees the first one.
+    await lockAccount(tx, account.id);
 
     // Same clientTxnId under a new idempotency key (key expired or lost): the payment already exists.
     const previous = await tx.paymentAttempt.findUnique({
@@ -40,7 +42,7 @@ const routes: FastifyPluginAsync = async (app) => {
     const created = await tx.paymentAttempt.create({
       data: { accountId: account.id, merchantId: merchant.id, clientTxnId: body.clientTxnId, amountPaise: body.amountPaise },
     }).catch((error: unknown) => {
-      if (isDuplicateTxn(error)) throw new AppError('REQUEST_IN_PROGRESS', 'This payment is already being processed. Check its status.');
+      if (isDuplicateTxn(error)) throw new AppError('REQUEST_IN_PROGRESS', 'This payment is already being processed. Retry with the same clientTxnId to get its result.');
       throw error;
     });
     const reserved = await tx.$executeRaw`
@@ -109,23 +111,31 @@ const routes: FastifyPluginAsync = async (app) => {
 
   route(app, contract('POST', '/v1/payments/:id/reverse'), async ({ req, params }) =>
     withTxRetry(async (tx) => {
-      const payment = await tx.paymentAttempt.findUnique({ where: { id: params!.id }, include: withMerchant });
-      if (!payment) throw new AppError('NOT_FOUND', 'Payment not found');
+      const found = await tx.paymentAttempt.findUnique({ where: { id: params!.id }, select: { accountId: true } });
+      if (!found) throw new AppError('NOT_FOUND', 'Payment not found');
+      // Account first (same order as purchase and repayment), so the repaid check below can't go stale.
+      await lockAccount(tx, found.accountId);
+      const payment = await tx.paymentAttempt.findUniqueOrThrow({ where: { id: params!.id }, include: withMerchant });
       if (payment.status === 'REVERSED') return toPayment(payment);
+      if (payment.status === 'AUTHORIZED') {
+        // Same oldest-first rule as billing: any repaid part makes this a refund, which the pilot doesn't do.
+        const { purchases, repaidPaise } = await purchaseHistory(tx, payment.accountId);
+        const repaid = allocateRepayments(purchases, repaidPaise).find((p) => p.id === payment.id)?.repaidPaise ?? 0;
+        if (repaid > 0) {
+          throw new AppError('INVALID_STATE_TRANSITION', 'This purchase is already (partly) repaid; it needs a refund, not a reversal');
+        }
+      }
       const { payment: reversed, changed } = await transition(tx, payment.id, 'AUTHORIZED', 'REVERSED');
       // A concurrent reverse already released the credit; releasing again would double it.
       if (!changed) return toPayment(reversed);
-      // Releases exactly what authorization reserved. If the customer already repaid it, the
-      // outstanding is below the amount and this is a refund, which the pilot does not support.
       const released = await tx.$executeRaw`
         UPDATE "PostpaidAccount"
         SET "availablePaise" = "availablePaise" + ${payment.amountPaise},
             "outstandingPaise" = "outstandingPaise" - ${payment.amountPaise},
             "version" = "version" + 1, "updatedAt" = now()
         WHERE "id" = ${payment.accountId} AND "outstandingPaise" >= ${payment.amountPaise}`;
-      if (released !== 1) {
-        throw new AppError('INVALID_STATE_TRANSITION', 'This purchase was already repaid; it needs a refund, not a reversal');
-      }
+      // Unreachable while the repaid check holds; kept as the guard on the balance itself.
+      if (released !== 1) throw new AppError('INTERNAL', 'Postpaid balance is lower than an unpaid purchase');
       await audit(tx, 'PAYMENT_REVERSED', { type: 'PaymentAttempt', id: payment.id }, {
         merchantId: payment.merchantId, amountPaise: payment.amountPaise,
       }, req);
@@ -160,6 +170,9 @@ const routes: FastifyPluginAsync = async (app) => {
     const customerId = customerIdOf(req);
     const account = await tx.postpaidAccount.findUnique({ where: { customerId }, select: { id: true } });
     if (!account) throw new AppError('NOT_FOUND', 'No Postpaid account yet');
+    // Lock before the clientTxnId lookup: a parallel retry waits, then finds the committed repayment
+    // instead of seeing the reduced balance and answering OVERPAYMENT.
+    await lockAccount(tx, account.id);
 
     const previous = await tx.postpaidRepayment.findUnique({
       where: { accountId_clientTxnId: { accountId: account.id, clientTxnId: body.clientTxnId } },
@@ -182,7 +195,7 @@ const routes: FastifyPluginAsync = async (app) => {
       data: { accountId: account.id, clientTxnId: body.clientTxnId, amountPaise: body.amountPaise },
     }).catch((error: unknown) => {
       // Rolls back the balance change above; the retry finds the committed repayment.
-      if (isDuplicateTxn(error)) throw new AppError('REQUEST_IN_PROGRESS', 'This repayment is already being processed. Check your balance.');
+      if (isDuplicateTxn(error)) throw new AppError('REQUEST_IN_PROGRESS', 'This repayment is already being processed. Retry with the same clientTxnId to get its result.');
       throw error;
     });
     await audit(tx, 'POSTPAID_REPAID', { type: 'PostpaidAccount', id: account.id }, {
@@ -216,6 +229,10 @@ async function transition(
 /** A concurrent request with the same clientTxnId won the unique constraint; the client should reconcile. */
 function isDuplicateTxn(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+}
+
+async function lockAccount(tx: Tx, accountId: string) {
+  await tx.$queryRaw`SELECT "id" FROM "PostpaidAccount" WHERE "id" = ${accountId} FOR UPDATE`;
 }
 
 function customerIdOf(req: FastifyRequest): string {

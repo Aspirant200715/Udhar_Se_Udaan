@@ -138,24 +138,39 @@ export function toAccount(row: AccountRow, dueDate: Date | null): PostpaidAccoun
   };
 }
 
+export type Purchase = { id: string; amountPaise: number; createdAt: Date };
+
 /**
- * Repayments clear the oldest purchases first; the bill is due `interestFreeDays` after the oldest
- * purchase that is not fully repaid. Nothing outstanding → no due date.
+ * The one repayment rule, shared by billing and reversal: repayments clear the oldest purchases
+ * first (ties by id). Returns how much of each purchase is repaid, in that order.
  */
-export function computeDueDate(
-  purchases: Array<{ amountPaise: number; createdAt: Date }>,
-  repaidPaise: number,
-  interestFreeDays: number,
-): Date | null {
+export function allocateRepayments(purchases: Purchase[], repaidPaise: number): Array<Purchase & { repaidPaise: number }> {
   let credit = repaidPaise;
-  for (const purchase of [...purchases].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
-    if (credit >= purchase.amountPaise) {
-      credit -= purchase.amountPaise;
-      continue;
-    }
-    return new Date(purchase.createdAt.getTime() + interestFreeDays * DAY_MS);
-  }
-  return null;
+  return [...purchases]
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
+    .map((purchase) => {
+      const repaid = Math.min(credit, purchase.amountPaise);
+      credit -= repaid;
+      return { ...purchase, repaidPaise: repaid };
+    });
+}
+
+/** Due `interestFreeDays` after the oldest purchase not fully repaid; nothing outstanding → null. */
+export function computeDueDate(purchases: Purchase[], repaidPaise: number, interestFreeDays: number): Date | null {
+  const oldestOpen = allocateRepayments(purchases, repaidPaise).find((p) => p.repaidPaise < p.amountPaise);
+  return oldestOpen ? new Date(oldestOpen.createdAt.getTime() + interestFreeDays * DAY_MS) : null;
+}
+
+/** Committed purchases (AUTHORIZED + SETTLED) and total repaid; pass the transaction holding the account lock. */
+export async function purchaseHistory(client: Pick<Tx, 'paymentAttempt' | 'postpaidRepayment'>, accountId: string) {
+  const [purchases, repaid] = await Promise.all([
+    client.paymentAttempt.findMany({
+      where: { accountId, status: { in: ['AUTHORIZED', 'SETTLED'] } },
+      select: { id: true, amountPaise: true, createdAt: true },
+    }),
+    client.postpaidRepayment.aggregate({ where: { accountId }, _sum: { amountPaise: true } }),
+  ]);
+  return { purchases, repaidPaise: repaid._sum.amountPaise ?? 0 };
 }
 
 /** The account as the API shows it, with its due date. Pass the transaction when inside one. */
@@ -164,7 +179,7 @@ export async function accountView(client: Pick<Tx, 'postpaidAccount'>, accountId
     where: { id: accountId },
     include: {
       offer: { select: { kfs: true } },
-      payments: { where: { status: { in: ['AUTHORIZED', 'SETTLED'] } }, select: { amountPaise: true, createdAt: true } },
+      payments: { where: { status: { in: ['AUTHORIZED', 'SETTLED'] } }, select: { id: true, amountPaise: true, createdAt: true } },
       repayments: { select: { amountPaise: true } },
     },
   });
