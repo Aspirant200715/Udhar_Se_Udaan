@@ -325,6 +325,8 @@ export const HI: Record<string, string> = {
   'Enter the OTP': 'OTP डालें',
   'Try the demo': 'डेमो आज़माएँ',
   'Shopkeeper': 'दुकानदार',
+  'Hold the button while you speak, then let go.': 'बोलते समय बटन दबाकर रखें, फिर छोड़ें।',
+  'Microphone is ready. Hold the button and speak.': 'माइक तैयार है। बटन दबाकर रखें और बोलें।',
 };
 
 export const KN: Record<string, string> = {
@@ -651,4 +653,6 @@ export const KN: Record<string, string> = {
   'Enter the OTP': 'OTP ನಮೂದಿಸಿ',
   'Try the demo': 'ಡೆಮೊ ಪ್ರಯತ್ನಿಸಿ',
   'Shopkeeper': 'ಅಂಗಡಿಯವರು',
+  'Hold the button while you speak, then let go.': 'ಮಾತನಾಡುವಾಗ ಬಟನ್ ಒತ್ತಿ ಹಿಡಿಯಿರಿ, ನಂತರ ಬಿಡಿ.',
+  'Microphone is ready. Hold the button and speak.': 'ಮೈಕ್ ಸಿದ್ಧವಾಗಿದೆ. ಬಟನ್ ಒತ್ತಿ ಹಿಡಿದು ಮಾತನಾಡಿ.',
 };

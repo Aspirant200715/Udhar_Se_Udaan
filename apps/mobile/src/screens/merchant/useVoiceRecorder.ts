@@ -14,6 +14,7 @@ import { useI18n } from '../../i18n';
 // Just under 30 s: Sarvam and Gnani both reject clips longer than 30 s, and the stop is not instant.
 const VOICE_LIMIT_MS = 29_000;
 const AUDIO_BASE64_LIMIT = 900_000;
+const MIN_RECORDING_MS = 600;
 
 export function useVoiceRecorder(language: string, disabled: boolean) {
   const { t } = useI18n();
@@ -23,6 +24,7 @@ export function useVoiceRecorder(language: string, disabled: boolean) {
   const stoppingRecording = useRef(false);
   const recordingActive = useRef(false);
   const recordPressHeld = useRef(false);
+  const recordStartedAt = useRef(0);
   const [recording, setRecording] = useState(false);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -38,6 +40,11 @@ export function useVoiceRecorder(language: string, disabled: boolean) {
     setVoiceError(null);
     try {
       await recorder.stop();
+      // A tap, not a hold: nothing useful was said, so don't send an empty clip to the provider.
+      if (Date.now() - recordStartedAt.current < MIN_RECORDING_MS) {
+        setVoiceError(t('Hold the button while you speak, then let go.'));
+        return;
+      }
       const uri = recorder.uri;
       if (!uri) throw new Error('Recording is unavailable');
       const audioBase64 = await new File(uri).base64();
@@ -70,14 +77,19 @@ export function useVoiceRecorder(language: string, disabled: boolean) {
     setExtraction(null);
     stoppingRecording.current = false;
     try {
-      const permission = await AudioModule.requestRecordingPermissionsAsync();
-      if (!permission.granted) {
-        setVoiceError(t('Microphone permission is needed. Allow it in Settings, or enter the transaction manually.'));
+      const before = await AudioModule.getRecordingPermissionsAsync();
+      if (!before.granted) {
+        // The system prompt takes over this press; record on the next one.
+        const permission = await AudioModule.requestRecordingPermissionsAsync();
+        setVoiceError(permission.granted
+          ? t('Microphone is ready. Hold the button and speak.')
+          : t('Microphone permission is needed. Allow it in Settings, or enter the transaction manually.'));
         return;
       }
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
       await recorder.prepareToRecordAsync();
       recorder.record();
+      recordStartedAt.current = Date.now();
       recordingActive.current = true;
       setRecording(true);
       recordingTimer.current = setTimeout(() => { void stopRecording(true); }, VOICE_LIMIT_MS);
