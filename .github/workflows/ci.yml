@@ -25,4 +25,4 @@ jobs:
       - run: npm run db:seed -w apps/api
       - run: npm run openapi:check -w packages/shared
       - run: npm run typecheck --workspaces
-      - run: npm test -w packages/shared -w apps/api
+      - run: npm test -w packages/shared -w apps/api -w apps/mobile
