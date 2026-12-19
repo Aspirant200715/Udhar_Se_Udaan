@@ -1,0 +1,4 @@
+// Test defaults, applied before any module reads config. Real values from the environment win.
+process.env.NODE_ENV ??= 'test';
+process.env.JWT_SECRET ??= 'test-secret-at-least-16-chars';
+process.env.LOG_LEVEL ??= 'silent';

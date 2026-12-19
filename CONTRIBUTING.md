@@ -12,6 +12,9 @@ npm run mobile:dev            # Expo
 ```
 
 - **Port 5432 already taken?** Run `DB_PORT=5433 npm run db:up` (PowerShell: `$env:DB_PORT=5433; npm run db:up`) and change the port in `DATABASE_URL` in `apps/api/.env` to match. Docker Compose reads `DB_PORT` from the shell or a root `.env`.
+- **Demo logins:** OTP is simulated; use `123456` (`DEV_OTP`). Merchant `+919900000001` (Shree Ganesh Kirana), customer `+919900000002` (Sunita). Any number a shop added as a customer can also log in.
+- **App on a real phone:** set `EXPO_PUBLIC_API_URL=http://<laptop LAN IP>:4000` in `apps/mobile/.env` (localhost on the phone is the phone itself); phone and laptop on the same Wi-Fi.
+- **New API route:** add it to `packages/shared/src/routes.ts` first, regenerate `docs/openapi.yaml`, then implement it with `route(app, contract('POST', '/v1/...'), handler)`. Guards and validation come from the contract; use `assertKhataAccess(authOf(req), id)` for khata ownership.
 - **Clean demo DB:** `npm run db:reset` drops the schema, replays migrations and re-seeds. `db:seed` is idempotent (upserts) and also works on an existing DB.
 - **Demo logins after seeding:** merchant `+919900000001` (Shree Ganesh Kirana), customer `+919900000002` (Sunita Devi, app login).
 - **Seed variety:** besides normal udhaar/repayment history, the seed creates 2 `DISPUTED` rows, 1 unconfirmed `PENDING_CONFIRMATION` draft and 1 reversed pair (`REVERSED` original + linked `ADJUSTMENT` counter). Dates are relative to the day you run the seed so the demo stays fresh; re-running shifts timestamps, so avoid snapshot-testing dates.

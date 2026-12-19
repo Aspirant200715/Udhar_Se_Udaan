@@ -698,6 +698,8 @@ components:
             - OFFER_EXPIRED
             - INVALID_STATE_TRANSITION
             - RATE_LIMITED
+            - PAYLOAD_TOO_LARGE
+            - UNSUPPORTED_MEDIA_TYPE
             - INTERNAL
         message:
           type: string
@@ -776,6 +778,18 @@ paths:
                   - requestId
         "400":
           description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
           content:
             application/json:
               schema:
@@ -874,6 +888,18 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "401":
           description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
           content:
             application/json:
               schema:
@@ -1139,6 +1165,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
         "422":
           description: IDEMPOTENCY_KEY_REUSED
           content:
@@ -1222,6 +1260,18 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "403":
           description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
           content:
             application/json:
               schema:
@@ -1349,6 +1399,18 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "409":
           description: REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
           content:
             application/json:
               schema:
@@ -1567,6 +1629,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
         "422":
           description: INVALID_STATE_TRANSITION, IDEMPOTENCY_KEY_REUSED
           content:
@@ -1696,6 +1770,18 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "409":
           description: REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
           content:
             application/json:
               schema:
@@ -1979,6 +2065,18 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "404":
           description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
           content:
             application/json:
               schema:
@@ -2382,6 +2480,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
         "422":
           description: IDEMPOTENCY_KEY_REUSED
           content:
@@ -2550,6 +2660,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
         "422":
           description: CONSENT_REQUIRED, IDEMPOTENCY_KEY_REUSED
           content:
@@ -2704,6 +2826,18 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "409":
           description: CONFLICT, REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
           content:
             application/json:
               schema:
@@ -2871,6 +3005,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
         "422":
           description: OVERPAYMENT, IDEMPOTENCY_KEY_REUSED
           content:
@@ -2975,6 +3121,18 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "409":
           description: REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
           content:
             application/json:
               schema:

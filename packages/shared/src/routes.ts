@@ -52,6 +52,9 @@ export const AuthSession = z.object({
   merchantId: Id.nullable(),
   customerId: Id.nullable(),
 });
+export type OtpRequestResult = z.infer<typeof OtpRequestResponse>;
+export type AuthSessionData = z.infer<typeof AuthSession>;
+
 export const MerchantMe = z.object({
   merchant: MerchantSchema,
   totals: z.object({
@@ -160,6 +163,10 @@ export const ROUTES: RouteDef[] = [
 export function routeErrors(r: RouteDef): ErrorCode[] {
   const codes = new Set<ErrorCode>(r.errors ?? []);
   if (r.body || r.query || r.params || r.idempotent) codes.add('VALIDATION_FAILED');
+  if (r.body) {
+    codes.add('PAYLOAD_TOO_LARGE');
+    codes.add('UNSUPPORTED_MEDIA_TYPE');
+  }
   if (r.caller !== 'public') {
     codes.add('UNAUTHENTICATED');
     codes.add('FORBIDDEN');
