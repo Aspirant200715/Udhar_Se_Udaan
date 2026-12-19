@@ -24,6 +24,7 @@ Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, messag
 | GET `/v1/ledger/khata/:merchantCustomerId` | merchant (own) / customer (own) | entries + allocations | Karthikeya |
 | POST `/v1/ledger/entries/:id/ack` | customer (own) | `ACKNOWLEDGED` or `DISPUTED` | Karthikeya |
 | GET `/v1/intelligence/shortlist` | merchant | `CreditAssessment[]` with reasons | Karthikeya |
+| GET `/v1/intelligence/my-invitation` | customer | own shortlist reasons per shop for the credit invitation; never says approved | Aspirant |
 | GET `/v1/ledger/my-khatas` | customer | all khatas of this customer | Karthikeya |
 | GET `/v1/consent` | customer | consent history | Aspirant |
 | POST `/v1/consent` 🔑 | customer | grant `LENDER_DATA_SHARE` after OTP | Aspirant |
@@ -37,5 +38,6 @@ Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, messag
 | POST `/v1/payments/:id/settle` | internal | simulated settlement; duplicate call is a no-op | Aspirant |
 | POST `/v1/payments/:id/reverse` | internal | void an `AUTHORIZED` payment and release the credit; repeat call is a no-op | Aspirant |
 | POST `/v1/credit/account/repayments` 🔑 | customer | Postpaid repayment | Aspirant |
+| GET `/v1/credit/account/history` | customer | Postpaid purchases and repayments, newest 50 each | Aspirant |
 | GET `/v1/merchants/me/payments` | merchant | Postpaid payments received + settlement status | Aspirant |
 | GET `/v1/ledger/consistency` | admin | recompute khata and Postpaid account balances from source rows; report drift | Karthikeya |

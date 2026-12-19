@@ -1,0 +1,61 @@
+import { ActivityIndicator, Text, View } from 'react-native';
+import type { PaymentAttempt } from '@udaan/shared';
+import { colors } from '../../ui/theme';
+import { formatRupees } from '../merchant/format';
+import { Button, Card, Notice, ui } from './ui';
+
+export type PayState =
+  | { phase: 'sending' }
+  | { phase: 'checking'; attempt: number }
+  | { phase: 'uncertain'; message: string }
+  | { phase: 'done'; payment: PaymentAttempt }
+  | { phase: 'rejected'; message: string };
+
+const FAILURE_TEXT: Record<string, string> = {
+  INSUFFICIENT_CREDIT: 'Not enough Postpaid balance for this amount.',
+  ACCOUNT_NOT_ACTIVE: 'Your Postpaid account is paused, so this payment did not go through.',
+};
+
+/** One card for every outcome. An uncertain payment never offers "pay again", only "check again". */
+export function PaymentStatusCard({ state, onCheckAgain, onDone }: { state: PayState; onCheckAgain: () => void; onDone: () => void }) {
+  if (state.phase === 'sending' || state.phase === 'checking') {
+    return (
+      <Card title="Paying…">
+        <ActivityIndicator color={colors.blue} />
+        <Text style={ui.body}>{state.phase === 'sending' ? 'Sending your payment.' : `Confirming with the server (check ${state.attempt + 1}).`}</Text>
+        <Text style={ui.caption}>Please don't close the app. You won't be charged twice.</Text>
+      </Card>
+    );
+  }
+  if (state.phase === 'uncertain') {
+    return (
+      <Card title="Payment not confirmed yet">
+        <Notice tone="info" text="We couldn't confirm this payment. It may have gone through. Don't pay again: check its status first." />
+        <Button testID="check-again" label="Check payment status" onPress={onCheckAgain} />
+      </Card>
+    );
+  }
+  if (state.phase === 'rejected') {
+    return (
+      <Card title="Payment not made">
+        <Notice text={state.message} />
+        <Button label="Back to wallet" tone="secondary" onPress={onDone} />
+      </Card>
+    );
+  }
+  const { payment } = state;
+  const paid = payment.status === 'AUTHORIZED' || payment.status === 'SETTLED';
+  return (
+    <Card title={paid ? 'Paid' : 'Payment failed'}>
+      <View style={{ gap: 4 }}>
+        <Text style={ui.big}>{formatRupees(payment.amountPaise)}</Text>
+        <Text style={ui.body}>{paid ? `to ${payment.merchantShopName} on Postpaid` : `to ${payment.merchantShopName}`}</Text>
+      </View>
+      {paid
+        ? <Notice tone="success" text="Payment successful. The shop has been told." />
+        : <Notice text={FAILURE_TEXT[payment.failureReason ?? ''] ?? 'This payment did not go through.'} />}
+      <Text style={ui.caption}>Ref {payment.id.slice(0, 8)} · {payment.status}</Text>
+      <Button label="Done" onPress={onDone} />
+    </Card>
+  );
+}

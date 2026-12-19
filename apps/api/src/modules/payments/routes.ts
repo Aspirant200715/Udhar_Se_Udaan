@@ -166,6 +166,17 @@ const routes: FastifyPluginAsync = async (app) => {
     return { items, nextCursor: hasMore ? items.at(-1)!.payment.id : null };
   });
 
+  route(app, contract('GET', '/v1/credit/account/history'), async ({ req }) => {
+    const account = await prisma.postpaidAccount.findUnique({ where: { customerId: customerIdOf(req) }, select: { id: true } });
+    if (!account) throw new AppError('NOT_FOUND', 'No Postpaid account yet');
+    const newest = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
+    const [payments, repayments] = await Promise.all([
+      prisma.paymentAttempt.findMany({ where: { accountId: account.id }, include: withMerchant, orderBy: newest, take: 50 }),
+      prisma.postpaidRepayment.findMany({ where: { accountId: account.id }, orderBy: newest, take: 50 }),
+    ]);
+    return { payments: payments.map(toPayment), repayments: repayments.map(toRepayment) };
+  });
+
   route(app, contract('POST', '/v1/credit/account/repayments', true), async ({ req, body }, tx) => {
     const customerId = customerIdOf(req);
     const account = await tx.postpaidAccount.findUnique({ where: { customerId }, select: { id: true } });

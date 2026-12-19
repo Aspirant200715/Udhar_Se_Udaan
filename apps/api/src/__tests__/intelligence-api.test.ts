@@ -176,4 +176,21 @@ describe.skipIf(!hasDatabase)('repayment intelligence API', () => {
     const response = await app.inject({ method: 'GET', url: '/v1/intelligence/shortlist' });
     expect(response.statusCode).toBe(401);
   });
+
+  it('shows a customer only their own shortlist reasons, per shop, without approval language', async () => {
+    const sunita = await prisma.customer.findUniqueOrThrow({
+      where: { phone: DEMO_PROFILES.find((profile) => profile.key === 'sunita')!.phone },
+    });
+    const token = signToken({ userId: sunita.userId ?? randomUUID(), role: 'CUSTOMER', merchantId: null, customerId: sunita.id }, getConfig().JWT_SECRET, 3600).token;
+    const res = await app.inject({ method: 'GET', url: '/v1/intelligence/my-invitation', headers: { authorization: `Bearer ${token}` } });
+    expect(res.statusCode).toBe(200);
+    const items = res.json().data as Array<{ shopName: string; merchantCustomerId: string; assessment: { band: string; reasons: Array<{ text: string }> } }>;
+    const khataIds = (await prisma.merchantCustomer.findMany({ where: { customerId: sunita.id }, select: { id: true } })).map((k) => k.id);
+    expect(items.map((i) => i.merchantCustomerId).sort()).toEqual(khataIds.sort());
+    const seededShop = items.find((i) => i.shopName === 'Shree Ganesh Kirana')!;
+    expect(seededShop.assessment.band).toBe('STRONG');
+    expect(JSON.stringify(items).toLowerCase()).not.toContain('approved');
+    const merchant = await app.inject({ method: 'GET', url: '/v1/intelligence/my-invitation', headers: { authorization: `Bearer ${merchantToken}` } });
+    expect(merchant.statusCode).toBe(403);
+  }, TIMEOUT);
 });

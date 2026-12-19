@@ -74,6 +74,24 @@ const routes: FastifyPluginAsync = async (app) => {
       items: scoredItems.map(({ khata, assessment }) => ({ khata, assessment })),
     };
   });
+
+  // Owner: @Aspirant200715 · Issue #14. The customer's own reasons, shown on the credit invitation.
+  route(app, contract('GET', '/v1/intelligence/my-invitation'), async ({ req }) => {
+    const customerId = authOf(req).customerId;
+    if (!customerId) throw new AppError('FORBIDDEN', 'Customer profile not found');
+    const khatas = await prisma.merchantCustomer.findMany({
+      where: { customerId },
+      orderBy: { id: 'asc' },
+      select: { id: true, merchant: { select: { shopName: true } } },
+    });
+    const items = [];
+    for (const khata of khatas) {
+      const { assessment } = await getAssessmentSnapshot(khata.id);
+      items.push({ merchantCustomerId: khata.id, shopName: khata.merchant.shopName, assessment });
+    }
+    return items.sort((a, b) =>
+      bandOrder.indexOf(a.assessment.band) - bandOrder.indexOf(b.assessment.band) || b.assessment.score - a.assessment.score);
+  });
 };
 
 export default routes;

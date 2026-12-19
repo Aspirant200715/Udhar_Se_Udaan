@@ -2428,6 +2428,116 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
+  /v1/intelligence/my-invitation:
+    get:
+      operationId: getIntelligenceMyInvitation
+      summary: Customer's own shortlist reasons per shop, for the credit invitation (not approval)
+      description: "Customer JWT; only the caller's own data. Owner: @Aspirant200715, issue #14."
+      tags:
+        - intelligence
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        merchantCustomerId:
+                          type: string
+                          format: uuid
+                          description: UUID
+                        shopName:
+                          type: string
+                        assessment:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                              format: uuid
+                              description: UUID
+                            merchantCustomerId:
+                              type: string
+                              format: uuid
+                              description: UUID
+                            band:
+                              type: string
+                              enum:
+                                - STRONG
+                                - GOOD
+                                - INSUFFICIENT_EVIDENCE
+                                - NOT_SHORTLISTED
+                            score:
+                              type: integer
+                              minimum: 0
+                              maximum: 100
+                              description: Explainable rules only; no protected attributes
+                            reasons:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  code:
+                                    type: string
+                                  text:
+                                    type: string
+                                required:
+                                  - code
+                                  - text
+                            modelVersion:
+                              type: string
+                            createdAt:
+                              type: string
+                              format: date-time
+                              description: ISO 8601 timestamp
+                          required:
+                            - id
+                            - merchantCustomerId
+                            - band
+                            - score
+                            - reasons
+                            - modelVersion
+                            - createdAt
+                          description: Shortlist reasons for this shop; never an approval
+                      required:
+                        - merchantCustomerId
+                        - shopName
+                        - assessment
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
   /v1/consent:
     get:
       operationId: getConsent
@@ -3106,6 +3216,73 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "422":
           description: OVERPAYMENT, IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/credit/account/history:
+    get:
+      operationId: getCreditAccountHistory
+      summary: Postpaid purchases and repayments, newest first
+      description: "Customer JWT; only the caller's own data. Owner: @Aspirant200715, issue #14."
+      tags:
+        - credit
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      payments:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/PaymentAttempt"
+                        description: Newest first, at most 50
+                      repayments:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/PostpaidRepayment"
+                        description: Newest first, at most 50
+                    required:
+                      - payments
+                      - repayments
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: NOT_FOUND
           content:
             application/json:
               schema:
