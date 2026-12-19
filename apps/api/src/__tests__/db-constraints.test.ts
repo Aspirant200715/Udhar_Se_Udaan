@@ -110,6 +110,7 @@ describe.skipIf(!hasDatabase)('database money safety constraints', () => {
         customerId: creditCustomer.id,
         consentId: consent.id,
         decision: 'APPROVED',
+        rulesVersion: 'simulated-lender-v1',
         limitPaise: 100_000,
         reasons: { source: 'constraint-test' },
       },

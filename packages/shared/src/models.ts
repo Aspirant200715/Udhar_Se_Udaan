@@ -115,6 +115,7 @@ export const LenderAssessmentSchema = z.object({
   decision: z.nativeEnum(LenderDecision),
   limitPaise: PaiseOrZero.describe('0 when DECLINED or REFER'),
   reasons: z.array(z.string()),
+  rulesVersion: z.string().describe('Rule set that produced the decision, e.g. simulated-lender-v1'),
   simulated: z.literal(true).describe('Always true: no real lender is called'),
   createdAt: IsoDateTime,
 });
