@@ -61,6 +61,8 @@ export default function MerchantHome() {
   const [tab, setTab] = useState<Tab>('Speak');
   // Voice language (what the shopkeeper speaks) starts as the app language and can differ from it.
   const [language, setLanguage] = useState<Language>(speech);
+  // Changing the app language also moves voice to it; the Speak tab can still pick another.
+  useEffect(() => setLanguage(speech), [speech]);
   const [soundboxMessage, setSoundboxMessage] = useState<string | null>(null);
   const [write, setWrite] = useState<WriteState>({ busy: false, error: null });
   const [selectedCustomer, setSelectedCustomer] = useState<MerchantCustomer | null>(null);
@@ -134,8 +136,9 @@ export default function MerchantHome() {
   }, [refreshDashboard]);
 
   useEffect(() => {
-    // A model suggestion is never an implicit selection: the merchant must tap a khata.
-    setCustomerId('');
+    // Only a khata the AI (or an exact, unique name) is sure about is preselected; the shopkeeper still
+    // sees the name and must tap Save. Same-name matches are never preselected.
+    setCustomerId(extraction?.suggestedCustomerId ?? '');
     setAmountText(extraction?.amountPaise === null || extraction?.amountPaise === undefined
       ? ''
       : (extraction.amountPaise / 100).toFixed(2).replace(/\.00$/u, ''));
@@ -587,7 +590,7 @@ export default function MerchantHome() {
             <View style={s.card}>
               <Text style={s.cardTitle}>{t('App language')}</Text>
               <View style={s.languageRow}>
-                {LANGS.map((item) => <Pill key={item.code} label={item.label} active={lang === item.code} onPress={() => { setLang(item.code); setLanguage(item.speech); }} />)}
+                {LANGS.map((item) => <Pill key={item.code} label={item.label} active={lang === item.code} onPress={() => setLang(item.code)} />)}
               </View>
               <Text style={s.caption}>{t('Also used for voice and spoken confirmations. You can change the voice language on the Speak tab.')}</Text>
             </View>

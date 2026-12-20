@@ -25,10 +25,12 @@ const Ctx = createContext<I18n>(english);
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>('en');
+  // Screens seed their voice language from this, so render nothing until the saved choice is known.
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     void SecureStore.getItemAsync(KEY).then((saved) => {
       if (saved === 'hi' || saved === 'kn' || saved === 'en') setLangState(saved);
-    }).catch(() => undefined);
+    }).catch(() => undefined).finally(() => setReady(true));
   }, []);
   const setLang = useCallback((next: Lang) => {
     setLangState(next);
@@ -37,7 +39,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const value = useMemo<I18n>(() => ({
     lang, setLang, t: (text, params) => translate(lang, text, params), speech: LANGS.find((l) => l.code === lang)!.speech,
   }), [lang, setLang]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return ready ? <Ctx.Provider value={value}>{children}</Ctx.Provider> : null;
 }
 
 /** Without a provider (tests) everything is English. */

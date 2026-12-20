@@ -62,6 +62,7 @@ export const VoiceCandidateSchema = z.object({
   merchantCustomerId: Id,
   displayName: z.string(),
   score: z.number().min(0).max(1),
+  phoneLast4: z.string().optional().describe('Tells apart customers who share a name'),
 });
 export type VoiceCandidate = z.infer<typeof VoiceCandidateSchema>;
 
@@ -73,6 +74,9 @@ export const VoiceExtractionSchema = z.object({
   amountPaise: PaiseAmount.nullable(),
   type: z.nativeEnum(LedgerEntryType).nullable(),
   confidence: z.number().min(0).max(1).describe('Below 0.7 the app forces manual review'),
+  suggestedCustomerId: Id.nullable().optional().describe('Khata the AI is sure about; the shopkeeper still confirms'),
+  ambiguous: z.boolean().optional().describe('Several khatas share the spoken name and nothing said tells them apart'),
+  aiAssisted: z.boolean().optional().describe('The Groq language model helped read this note'),
 });
 export type VoiceExtraction = z.infer<typeof VoiceExtractionSchema>;
 

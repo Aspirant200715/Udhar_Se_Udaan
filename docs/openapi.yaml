@@ -238,6 +238,9 @@ components:
                 type: number
                 minimum: 0
                 maximum: 1
+              phoneLast4:
+                type: string
+                description: Tells apart customers who share a name
             required:
               - merchantCustomerId
               - displayName
@@ -263,6 +266,18 @@ components:
           minimum: 0
           maximum: 1
           description: Below 0.7 the app forces manual review
+        suggestedCustomerId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: Khata the AI is sure about; the shopkeeper still confirms
+        ambiguous:
+          type: boolean
+          description: Several khatas share the spoken name and nothing said tells them apart
+        aiAssisted:
+          type: boolean
+          description: The Groq language model helped read this note
       required:
         - transcript
         - language
@@ -1378,6 +1393,9 @@ paths:
                                     type: number
                                     minimum: 0
                                     maximum: 1
+                                  phoneLast4:
+                                    type: string
+                                    description: Tells apart customers who share a name
                                 required:
                                   - merchantCustomerId
                                   - displayName

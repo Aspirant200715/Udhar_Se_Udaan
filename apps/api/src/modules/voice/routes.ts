@@ -6,6 +6,7 @@ import { prisma } from '../../lib/db';
 import { AppError } from '../../lib/errors';
 import { contract, route } from '../../lib/route';
 import { TranscriptionCache } from './cache';
+import { GroqVoiceUnderstanding, mergeUnderstanding } from './understand';
 import { LedgerVoiceExtractor } from './extractor';
 import {
   MockSttProvider,
@@ -27,6 +28,9 @@ const routes: FastifyPluginAsync = async (app) => {
       : new MockSttProvider();
   const transcriptionCache = new TranscriptionCache();
   const extractor = new LedgerVoiceExtractor();
+  const understanding = config.GROQ_API_KEY
+    ? new GroqVoiceUnderstanding(config.GROQ_API_KEY, config.GROQ_TEXT_MODELS.split(',').map((m) => m.trim()).filter(Boolean))
+    : null;
 
   route(app, contract('POST', '/v1/voice/extract'), async ({ req, body }) => {
     const auth = authOf(req);
@@ -39,7 +43,7 @@ const routes: FastifyPluginAsync = async (app) => {
       select: {
         id: true,
         displayName: true,
-        customer: { select: { name: true } },
+        customer: { select: { name: true, phone: true } },
       },
     });
     // This shop's customer names plus the ledger words, so the provider hears them correctly.
@@ -56,12 +60,15 @@ const routes: FastifyPluginAsync = async (app) => {
     }
 
 
-    const candidates = rows.map((row) => ({
+    const khatas = rows.map((row) => ({
       merchantCustomerId: row.id,
       displayName: row.displayName,
       customerName: row.customer.name,
+      phoneLast4: row.customer.phone.slice(-4),
     }));
-    const result = extractor.extract(transcription.transcript, transcription.language, candidates);
+    const rules = extractor.extract(transcription.transcript, transcription.language, khatas);
+    const ai = understanding ? await understanding.understand(transcription.transcript, khatas) : null;
+    const result = mergeUnderstanding(rules, ai, khatas);
     const parsed = VoiceExtractionSchema.safeParse(result);
     if (!parsed.success) {
       req.log.error({ issueCodes: parsed.error.issues.map((issue) => issue.code) }, 'voice extraction did not match contract');

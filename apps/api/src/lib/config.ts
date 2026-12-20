@@ -28,6 +28,8 @@ const Env = z
     GEMINI_API_KEY: z.string().optional(),
     GEMINI_MODELS: z.string().default('gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite'),
     GROQ_API_KEY: z.string().optional(),
+    /** Text models for voice understanding, tried in order; a busy or retired one is skipped. */
+    GROQ_TEXT_MODELS: z.string().default('llama-3.3-70b-versatile,openai/gpt-oss-20b,llama-3.1-8b-instant'),
     GROQ_VISION_MODELS: z.string().default('meta-llama/llama-4-scout-17b-16e-instruct,meta-llama/llama-4-maverick-17b-128e-instruct'),
     KHATA_SCAN_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(25_000),
     KHATA_SCAN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
