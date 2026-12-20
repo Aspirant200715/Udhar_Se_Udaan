@@ -196,9 +196,10 @@ export const DEMO_PROFILES: readonly SeedProfile[] = [
     openTail: [{ daysAgo: 7, amountPaise: 56_000 }],
   },
   {
-    key: 'rajesh',
-    name: 'Rajesh Patel',
-    displayName: 'Rajesh bhai',
+    // A second Sunita, so the demo shows how voice tells two customers with one name apart.
+    key: 'rajesh', // kept: seeded entry IDs derive from it
+    name: 'Sunita Sharma',
+    displayName: 'Sunita bhabhi',
     phone: '+919900000011',
     behaviour: 'thin',
     historyDays: 16,

@@ -42,6 +42,9 @@ export function VoiceReviewForm({
   const availableCandidates = top
     .filter((candidate) => !customers.some((customer) => customer.id === candidate.merchantCustomerId))
     .map((candidate) => ({ id: candidate.merchantCustomerId, displayName: candidate.displayName }));
+  // Phone endings tell apart customers who share a name.
+  const last4 = new Map(extraction?.candidates.flatMap((c) => (c.phoneLast4 ? [[c.merchantCustomerId, c.phoneLast4] as const] : [])));
+  const label = (id: string, name: string) => (last4.has(id) ? `${name} · …${last4.get(id)}` : name);
   const selectedName =
     customers.find((customer) => customer.id === customerId)?.displayName ??
     extraction?.candidates.find((candidate) => candidate.merchantCustomerId === customerId)?.displayName;
@@ -56,11 +59,15 @@ export function VoiceReviewForm({
           <Text style={[s.caption, extraction.confidence < 0.7 && s.warningText]}>
             {t('Confidence {pct}%', { pct: Math.round(extraction.confidence * 100) })}{extraction.confidence < 0.7 ? ` · ${t('Manual review required')}` : ''}
           </Text>
+          {extraction.aiAssisted ? <Text style={s.caption}>{t('Understood with AI')}</Text> : null}
+          {extraction.ambiguous ? (
+            <Text style={[s.caption, s.warningText]}>{t('More than one customer has this name. Check the phone number and pick one.')}</Text>
+          ) : null}
         </>
       ) : null}
       <Text style={s.fieldLabel}>{t('Customer')}</Text>
       <Text style={s.selectedCustomer}>
-        {selectedName ?? t('Pick a customer below')}
+        {selectedName ? label(customerId, selectedName) : t('Pick a customer below')}
       </Text>
       {suggested.length ? <Text style={s.caption}>{t('Best matches first')}</Text> : null}
       <View style={s.customerList}>
@@ -74,7 +81,7 @@ export function VoiceReviewForm({
               accessibilityState={{ selected }}
               style={[s.customerChip, selected && s.customerChipSelected]}
             >
-              <Text style={[s.customerChipText, selected && s.customerChipTextSelected]}>{customer.displayName}</Text>
+              <Text style={[s.customerChipText, selected && s.customerChipTextSelected]}>{label(customer.id, customer.displayName)}</Text>
             </Pressable>
           );
         })}

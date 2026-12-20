@@ -3,7 +3,7 @@ import { toPaise, type VoiceExtraction, type VoiceCandidate, LedgerEntryType } f
 import type { SupportedLanguage } from './provider';
 
 type Span = { start: number; end: number; paise: number };
-type KhataName = { merchantCustomerId: string; displayName: string; customerName: string };
+type KhataName = { merchantCustomerId: string; displayName: string; customerName: string; phoneLast4?: string };
 
 const wordValues = new Map<string, number>();
 const numberWordGroups: Array<[number, string[]]> = [
@@ -45,8 +45,8 @@ const connectors = new Set(['and', 'और', 'ಮತ್ತು']);
 const amountUnits = new Set(['rupee', 'rupees', 'rs', 'रुपया', 'रुपये', 'रुपए', 'ರೂಪಾಯಿ', 'ರೂಪಾಯಿಗಳು']);
 const paiseUnits = new Set(['paise', 'paisa', 'पैसा', 'पैसे', 'ಪೈಸೆ']);
 const honorifics = new Set([
-  'didi', 'di', 'akka', 'akkaa', 'bhai', 'uncle', 'aunty', 'ji', 'amma', 'anna', 'bhaiya',
-  'दीदी', 'दी', 'अक्का', 'भाई', 'ಜಿ', 'ಅಕ್ಕ', 'ಅಣ್ಣ', 'ಅಣ್ಣನಿಗೆ',
+  'didi', 'di', 'bhabhi', 'bhabi', 'chacha', 'chachi', 'mausi', 'kaka', 'akka', 'akkaa', 'bhai', 'uncle', 'aunty', 'ji', 'amma', 'anna', 'bhaiya',
+  'दीदी', 'दी', 'भाभी', 'चाचा', 'चाची', 'मौसी', 'काका', 'अक्का', 'भाई', 'ಜಿ', 'ಅಕ್ಕ', 'ಅಣ್ಣ', 'ಅಣ್ಣನಿಗೆ',
 ]);
 const stopWords = new Set([
   ...honorifics,
@@ -78,7 +78,7 @@ export class LedgerVoiceExtractor implements Extractor {
     const amounts = findAmountSpans(normalizedDigits);
     const type = detectType(transcript);
     const customerName = extractName(normalizedDigits, amounts);
-    const candidates = customerName ? matchCandidates(customerName, khatas) : [];
+    const candidates = customerName ? matchCandidates(customerName, khatas, normalizedDigits) : [];
     const amountPaise = amounts.length === 1 ? amounts[0]!.paise : null;
     const confidence = Math.min(
       1,
@@ -97,17 +97,24 @@ export class LedgerVoiceExtractor implements Extractor {
   }
 }
 
-export function matchCandidates(name: string, khatas: KhataName[]): VoiceCandidate[] {
+export function matchCandidates(name: string, khatas: KhataName[], spokenText = name): VoiceCandidate[] {
   const query = normalizeName(name);
   if (!query) return [];
+  const spoken = new Set(normalizeName(spokenText, false).split(' '));
+  const saidInFull = (written: string) => normalizeName(written, false).split(' ').every((token) => spoken.has(token));
   return khatas
     .map((khata) => ({
       merchantCustomerId: khata.merchantCustomerId,
       displayName: khata.displayName,
-      score: Math.max(
-        nameSimilarity(query, normalizeName(khata.displayName)),
-        nameSimilarity(query, normalizeName(khata.customerName)),
-      ),
+      ...(khata.phoneLast4 ? { phoneLast4: khata.phoneLast4 } : {}),
+      // Only the exact name as written in the khata (honorific included) scores 1, so "Sunita didi"
+      // beats "Sunita bhabhi"; a bare "Sunita" ties them and the app asks which one.
+      score: saidInFull(khata.displayName) || saidInFull(khata.customerName)
+        ? 1
+        : Math.min(0.95, Math.max(
+          nameSimilarity(query, normalizeName(khata.displayName)),
+          nameSimilarity(query, normalizeName(khata.customerName)),
+        )),
     }))
     .filter((candidate) => candidate.score >= 0.42)
     .sort((a, b) => b.score - a.score || a.displayName.localeCompare(b.displayName) || a.merchantCustomerId.localeCompare(b.merchantCustomerId))
@@ -221,11 +228,11 @@ function extractName(text: string, spans: Span[]): string | null {
   return name && !/^\d+$/u.test(name) ? name : null;
 }
 
-function normalizeName(name: string): string {
+function normalizeName(name: string, dropHonorifics = true): string {
   return foldVowels(romanize(name).toLocaleLowerCase('en-IN'))
     .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
     .split(/\s+/u)
-    .filter((token) => token && !honorifics.has(normalizeToken(token)))
+    .filter((token) => token && !(dropHonorifics && honorifics.has(normalizeToken(token))))
     .join(' ')
     .trim();
 }

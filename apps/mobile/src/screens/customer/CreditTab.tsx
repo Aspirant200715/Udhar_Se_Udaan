@@ -38,6 +38,7 @@ export function CreditTab({ user, onOpenWallet }: { user: User; onOpenWallet: ()
   const [step, setStep] = useState<Step>({ name: 'loading' });
   const { lang } = useI18n();
   const [language, setLanguage] = useState<AgentLanguage>(lang);
+  useEffect(() => setLanguage(lang), [lang]);
 
   const refresh = useCallback(async () => {
     setStep({ name: 'loading' });
