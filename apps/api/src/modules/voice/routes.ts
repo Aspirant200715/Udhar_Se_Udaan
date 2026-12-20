@@ -69,6 +69,7 @@ const routes: FastifyPluginAsync = async (app) => {
     }));
     const rules = extractor.extract(transcription.transcript, transcription.language, khatas);
     const ai = understanding ? await understanding.understand(transcription.transcript, khatas) : null;
+    if (understanding && !ai) req.log.warn({ reason: understanding.lastFailure }, 'voice AI fell back to rules');
     const result = mergeUnderstanding(rules, ai, khatas);
     const parsed = VoiceExtractionSchema.safeParse(result);
     if (!parsed.success) {

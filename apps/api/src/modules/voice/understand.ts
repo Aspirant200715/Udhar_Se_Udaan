@@ -15,6 +15,8 @@ const MAX_AMOUNT_PAISE = 10_000_000;
  */
 export class GroqVoiceUnderstanding {
   private readonly cooldownUntil = new Map<string, number>();
+  /** Why the last call fell back to rules, for the server log. */
+  lastFailure: string | null = null;
 
   constructor(
     private readonly apiKey: string,
@@ -25,6 +27,7 @@ export class GroqVoiceUnderstanding {
   ) {}
 
   async understand(transcript: string, khatas: KhataChoice[]): Promise<Understanding | null> {
+    const failures: string[] = [];
     for (const model of this.models) {
       if ((this.cooldownUntil.get(model) ?? 0) > this.now()) continue;
       try {
@@ -34,7 +37,9 @@ export class GroqVoiceUnderstanding {
           body: JSON.stringify({
             model,
             temperature: 0,
-            max_completion_tokens: 200,
+            max_completion_tokens: 400,
+            // gpt-oss reasons before answering; keep that short so the JSON fits and arrives fast.
+            ...(model.startsWith('openai/') ? { reasoning_effort: 'low' } : {}),
             response_format: { type: 'json_object' },
             messages: [
               { role: 'system', content: SYSTEM_PROMPT },
@@ -43,18 +48,23 @@ export class GroqVoiceUnderstanding {
           }),
           signal: AbortSignal.timeout(this.timeoutMs),
         });
+        if (!response.ok) failures.push(`${model}: HTTP ${response.status}`);
         if (response.status === 429 || response.status === 404 || response.status >= 500) {
           // Busy or retired model: skip it for a minute and try the next one.
           this.cooldownUntil.set(model, this.now() + RATE_LIMIT_COOLDOWN_MS);
           continue;
         }
-        if (!response.ok) return null;
+        if (!response.ok) continue;
         const payload = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-        return parseUnderstanding(payload.choices?.[0]?.message?.content ?? '', khatas);
-      } catch {
-        continue;
+        // A reply that isn't valid JSON (Groq json_validate_failed, truncated output) moves on to the next model.
+        const understood = parseUnderstanding(payload.choices?.[0]?.message?.content ?? '', khatas);
+        if (understood) return understood;
+        failures.push(`${model}: unreadable reply`);
+      } catch (error) {
+        failures.push(`${model}: ${error instanceof Error ? error.name : 'error'}`);
       }
     }
+    this.lastFailure = failures.join('; ') || 'all models cooling down';
     return null;
   }
 }
