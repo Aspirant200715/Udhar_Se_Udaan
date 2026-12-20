@@ -26,7 +26,7 @@ const Env = z
     /** auto: uses Gemini when GEMINI_API_KEY is set, else falls back to mock so deploys never crash on boot. */
     KHATA_SCAN_PROVIDER: z.enum(['auto', 'gemini', 'mock']).default('auto'),
     GEMINI_API_KEY: z.string().optional(),
-    GEMINI_MODELS: z.string().default('gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash'),
+    GEMINI_MODELS: z.string().default('gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite'),
     KHATA_SCAN_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(25_000),
     KHATA_SCAN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
     /** demo: only the seeded demo phones can log in (the public build). open: any known number. */

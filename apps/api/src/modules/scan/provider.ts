@@ -43,6 +43,7 @@ export const DEFAULT_GEMINI_MODELS = [
   'gemini-2.5-flash',
   'gemini-2.5-flash-lite',
   'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
 ];
 
 const MAX_EXTRACTED_ENTRIES = 25;
@@ -181,14 +182,14 @@ export class GeminiKhataScanner implements KhataScanProvider {
     mimeType: string,
     options: ScanOptions,
   ): Promise<{ entries: RawScannedEntry[]; warnings: string[] }> {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(this.apiKey.trim())}`;
     const body = {
       contents: [
         {
           role: 'user',
           parts: [
             { text: buildPrompt(options) },
-            { inline_data: { mime_type: mimeType, data: imageBase64 } },
+            { inlineData: { mimeType, data: imageBase64 } },
           ],
         },
       ],
@@ -196,31 +197,6 @@ export class GeminiKhataScanner implements KhataScanProvider {
         temperature: 0.1,
         maxOutputTokens: 2048,
         responseMimeType: 'application/json',
-        responseSchema: {
-          type: 'OBJECT',
-          properties: {
-            entries: {
-              type: 'ARRAY',
-              items: {
-                type: 'OBJECT',
-                properties: {
-                  rawText: { type: 'STRING' },
-                  customerName: { type: 'STRING', nullable: true },
-                  amountRupees: { type: 'NUMBER', nullable: true },
-                  type: { type: 'STRING', enum: ['UDHAAR', 'REPAYMENT'], nullable: true },
-                  note: { type: 'STRING', nullable: true },
-                  confidence: { type: 'NUMBER' },
-                },
-                required: ['rawText', 'confidence'],
-              },
-            },
-            warnings: {
-              type: 'ARRAY',
-              items: { type: 'STRING' },
-            },
-          },
-          required: ['entries'],
-        },
       },
     };
 
@@ -248,7 +224,14 @@ export class GeminiKhataScanner implements KhataScanProvider {
       throw new ModelCooldownError(NOT_FOUND_COOLDOWN_SECONDS, false, `Gemini model ${model} not found`);
     }
     if (!response.ok) {
-      throw new KhataScanProviderError(`Gemini vision returned HTTP ${response.status}`);
+      let detail = '';
+      try {
+        const errBody = (await response.json()) as GeminiApiResponse;
+        if (errBody.error?.message) detail = `: ${errBody.error.message.slice(0, 160)}`;
+      } catch {
+        // ignore non-JSON error body
+      }
+      throw new KhataScanProviderError(`Gemini vision (${model}) returned HTTP ${response.status}${detail}`);
     }
 
     let payload: GeminiApiResponse;
@@ -300,6 +283,8 @@ function buildPrompt(options: ScanOptions): string {
     '- note: optional short item list or remark (e.g. "2kg atta, oil"), null if none.',
     '- confidence: 0.0 to 1.0 reflecting handwriting legibility and certainty.',
     '- If the photo is not a khata or no entries are readable, return an empty entries array and add a brief message to warnings.',
+    'Return ONLY valid JSON matching this exact shape:',
+    '{"entries":[{"rawText":"string","customerName":"string or null","amountRupees":123.45,"type":"UDHAAR or REPAYMENT or null","note":"string or null","confidence":0.9}],"warnings":[]}',
   ].join('\n');
 }
 
