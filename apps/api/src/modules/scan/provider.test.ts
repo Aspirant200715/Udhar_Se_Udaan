@@ -133,10 +133,16 @@ describe('GroqKhataScanner & FallbackKhataScanner', () => {
       }),
     ) as unknown as typeof fetch;
 
-    const groq = new GroqKhataScanner('gsk-test', ['meta-llama/llama-4-scout-17b-16e-instruct'], 5_000, mockFetch);
+    const groq = new GroqKhataScanner('gsk-test', ['qwen/qwen3.8-27b'], 5_000, mockFetch);
     const result = await groq.scan('aW1hZ2U=', 'image/jpeg', { knownCustomerNames: ['Ramesh'] });
-    expect(result.model).toBe('groq:meta-llama/llama-4-scout-17b-16e-instruct');
+    expect(result.model).toBe('groq:qwen/qwen3.8-27b');
     expect(result.entries[0]).toMatchObject({ customerName: 'Ramesh', amountPaise: 20_000, type: 'REPAYMENT' });
+    const sent = JSON.parse((mockFetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![1].body as string);
+    expect(sent).toMatchObject({ reasoning_effort: 'none', response_format: { type: 'json_object' } });
+  });
+
+  it('ignores <think> reasoning text around the JSON', () => {
+    expect(parseGeminiJson('<think>two rows</think>{"entries":[],"warnings":[]}').entries).toEqual([]);
   });
 
   it('falls back to the secondary provider when the primary hits rate limit', async () => {
