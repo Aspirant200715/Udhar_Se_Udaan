@@ -113,8 +113,8 @@ describe.skipIf(!hasDatabase)('E2E: khata to Postpaid purchase (20 steps)', () =
 
   it('13. the simulated lender assesses her under that consent, and the read is audited', async () => {
     const assessment = api.data(await api.call('POST', '/v1/consent/assessments', sunita, { consentId: s.consentId }));
-    expect(assessment).toMatchObject({ decision: 'APPROVED', simulated: true, rulesVersion: 'simulated-lender-v1' });
-    expect(assessment.limitPaise).toBeGreaterThanOrEqual(25_000);
+    expect(assessment).toMatchObject({ decision: 'APPROVED', simulated: true, rulesVersion: 'simulated-lender-v2' });
+    expect(assessment.limitPaise).toBeGreaterThanOrEqual(250_000);
     s.limit = assessment.limitPaise;
     expect(await prisma.auditLog.count({ where: { action: 'LENDER_DATA_READ', entityId: s.consentId } })).toBe(1);
   });

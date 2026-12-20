@@ -92,7 +92,7 @@ describe.skipIf(!hasDatabase)('credit offers and Postpaid activation API', () =>
     const consentId = consent.json().data.id as string;
 
     const first = await call('POST', '/v1/consent/assessments', kavita.token, { consentId });
-    expect(first.json().data).toMatchObject({ decision: 'APPROVED', rulesVersion: 'simulated-lender-v1' });
+    expect(first.json().data).toMatchObject({ decision: 'APPROVED', rulesVersion: 'simulated-lender-v2' });
     expect((await call('GET', '/v1/credit/account', kavita.token)).json().error.code).toBe('NOT_FOUND');
 
     // A second approval supersedes the first offer: only the newest terms can be accepted.
