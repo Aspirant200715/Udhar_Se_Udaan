@@ -58,11 +58,16 @@ const routes: FastifyPluginAsync = async (app) => {
         req.log.warn({ retryAfterSeconds: error.retryAfterSeconds }, 'khata scan rate limited by upstream');
         throw new AppError('RATE_LIMITED', error.message);
       }
+      const detail = error instanceof Error ? error.message : 'unknown';
       req.log.warn(
-        { errorType: error instanceof Error ? error.name : 'UnknownError', detail: error instanceof Error ? error.message : 'unknown' },
+        { errorType: error instanceof Error ? error.name : 'UnknownError', detail },
         'khata scan unavailable',
       );
-      throw new AppError('KHATA_SCAN_UNAVAILABLE', 'Paper khata scanner is unavailable right now. Please try again or enter transactions manually.');
+      throw new AppError(
+        'KHATA_SCAN_UNAVAILABLE',
+        'Paper khata scanner is unavailable right now. Please try again or enter transactions manually.',
+        { reason: detail },
+      );
     }
 
     const result = {

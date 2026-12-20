@@ -119,7 +119,7 @@ type GeminiParsedPayload = {
  */
 export class GeminiKhataScanner implements KhataScanProvider {
   private readonly models: string[];
-  private readonly cooldownUntil = new Map<string, number>();
+  private readonly cooldownUntil = new Map<string, { until: number; isRateLimit: boolean }>();
 
   constructor(
     private readonly apiKey: string,
@@ -141,10 +141,12 @@ export class GeminiKhataScanner implements KhataScanProvider {
 
     for (let i = 0; i < this.models.length; i += 1) {
       const model = this.models[i]!;
-      const blockedUntil = this.cooldownUntil.get(model);
-      if (blockedUntil && blockedUntil > now) {
-        sawRateLimit = true;
-        minRetrySeconds = Math.min(minRetrySeconds, Math.max(1, Math.ceil((blockedUntil - now) / 1000)));
+      const blocked = this.cooldownUntil.get(model);
+      if (blocked && blocked.until > now) {
+        if (blocked.isRateLimit) {
+          sawRateLimit = true;
+          minRetrySeconds = Math.min(minRetrySeconds, Math.max(1, Math.ceil((blocked.until - now) / 1000)));
+        }
         continue;
       }
 
@@ -161,7 +163,7 @@ export class GeminiKhataScanner implements KhataScanProvider {
       } catch (error) {
         lastError = error;
         if (error instanceof ModelCooldownError) {
-          this.cooldownUntil.set(model, this.now() + error.cooldownSeconds * 1000);
+          this.cooldownUntil.set(model, { until: this.now() + error.cooldownSeconds * 1000, isRateLimit: error.isRateLimit });
           if (error.isRateLimit) {
             sawRateLimit = true;
             minRetrySeconds = Math.min(minRetrySeconds, error.cooldownSeconds);
@@ -282,7 +284,7 @@ type GroqApiResponse = {
  */
 export class GroqKhataScanner implements KhataScanProvider {
   private readonly models: string[];
-  private readonly cooldownUntil = new Map<string, number>();
+  private readonly cooldownUntil = new Map<string, { until: number; isRateLimit: boolean }>();
 
   constructor(
     private readonly apiKey: string,
@@ -304,10 +306,12 @@ export class GroqKhataScanner implements KhataScanProvider {
 
     for (let i = 0; i < this.models.length; i += 1) {
       const model = this.models[i]!;
-      const blockedUntil = this.cooldownUntil.get(model);
-      if (blockedUntil && blockedUntil > now) {
-        sawRateLimit = true;
-        minRetrySeconds = Math.min(minRetrySeconds, Math.max(1, Math.ceil((blockedUntil - now) / 1000)));
+      const blocked = this.cooldownUntil.get(model);
+      if (blocked && blocked.until > now) {
+        if (blocked.isRateLimit) {
+          sawRateLimit = true;
+          minRetrySeconds = Math.min(minRetrySeconds, Math.max(1, Math.ceil((blocked.until - now) / 1000)));
+        }
         continue;
       }
 
@@ -322,7 +326,7 @@ export class GroqKhataScanner implements KhataScanProvider {
       } catch (error) {
         lastError = error;
         if (error instanceof ModelCooldownError) {
-          this.cooldownUntil.set(model, this.now() + error.cooldownSeconds * 1000);
+          this.cooldownUntil.set(model, { until: this.now() + error.cooldownSeconds * 1000, isRateLimit: error.isRateLimit });
           if (error.isRateLimit) {
             sawRateLimit = true;
             minRetrySeconds = Math.min(minRetrySeconds, error.cooldownSeconds);
@@ -351,8 +355,7 @@ export class GroqKhataScanner implements KhataScanProvider {
     const body = {
       model,
       temperature: 0.1,
-      max_tokens: 2048,
-      response_format: { type: 'json_object' },
+      max_completion_tokens: 2048,
       messages: [
         {
           role: 'user',
@@ -467,10 +470,15 @@ function buildPrompt(options: ScanOptions): string {
 }
 
 export function parseGeminiJson(rawText: string): { entries: RawScannedEntry[]; warnings: string[] } {
-  const stripped = rawText
+  let stripped = rawText
     .replace(/^```(?:json)?\s*/iu, '')
     .replace(/\s*```$/iu, '')
     .trim();
+  if (!stripped.startsWith('{')) {
+    const start = stripped.indexOf('{');
+    const end = stripped.lastIndexOf('}');
+    if (start !== -1 && end > start) stripped = stripped.slice(start, end + 1);
+  }
   let parsed: GeminiParsedPayload;
   try {
     parsed = JSON.parse(stripped) as GeminiParsedPayload;
