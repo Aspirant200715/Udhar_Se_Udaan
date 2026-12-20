@@ -46,8 +46,9 @@ const routes: FastifyPluginAsync = async (app) => {
         customer: { select: { name: true, phone: true } },
       },
     });
-    // This shop's customer names plus the ledger words, so the provider hears them correctly.
-    const keyterms = [...new Set([...rows.flatMap((r) => [r.displayName, r.customer.name]), ...LEDGER_TERMS])];
+    // Single words from this shop's customer names plus ledger words. Whole names as phrases made Gnani
+    // snap "Sunita didi" to another listed phrase ("Sunita bhabhi"); single words only fix spelling.
+    const keyterms = [...new Set([...rows.flatMap((r) => `${r.displayName} ${r.customer.name}`.split(/\s+/u)).filter(Boolean), ...LEDGER_TERMS])];
     let transcription;
     try {
       transcription = await transcriptionCache.transcribe(audio, body.mimeType, languageHint, provider, keyterms);

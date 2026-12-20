@@ -46,10 +46,7 @@ export const DEFAULT_GEMINI_MODELS = [
   'gemini-2.0-flash-lite',
 ];
 
-export const DEFAULT_GROQ_VISION_MODELS = [
-  'meta-llama/llama-4-scout-17b-16e-instruct',
-  'meta-llama/llama-4-maverick-17b-128e-instruct',
-];
+export const DEFAULT_GROQ_VISION_MODELS = ['qwen/qwen3.8-27b'];
 
 const MAX_EXTRACTED_ENTRIES = 25;
 const DEFAULT_429_COOLDOWN_SECONDS = 60;
@@ -356,6 +353,8 @@ export class GroqKhataScanner implements KhataScanProvider {
       model,
       temperature: 0.1,
       max_completion_tokens: 2048,
+      // Qwen reasons by default; instruct mode is faster and keeps <think> text out of the JSON.
+      ...(model.startsWith('qwen/') ? { reasoning_effort: 'none', response_format: { type: 'json_object' } } : {}),
       messages: [
         {
           role: 'user',
@@ -471,6 +470,7 @@ function buildPrompt(options: ScanOptions): string {
 
 export function parseGeminiJson(rawText: string): { entries: RawScannedEntry[]; warnings: string[] } {
   let stripped = rawText
+    .replace(/<think>[\s\S]*?<\/think>/gu, '')
     .replace(/^```(?:json)?\s*/iu, '')
     .replace(/\s*```$/iu, '')
     .trim();

@@ -30,7 +30,8 @@ const Env = z
     GROQ_API_KEY: z.string().optional(),
     /** Text models for voice understanding, tried in order; a busy or retired one is skipped. */
     GROQ_TEXT_MODELS: z.string().default('llama-3.3-70b-versatile,openai/gpt-oss-20b,llama-3.1-8b-instant'),
-    GROQ_VISION_MODELS: z.string().default('meta-llama/llama-4-scout-17b-16e-instruct,meta-llama/llama-4-maverick-17b-128e-instruct'),
+    // Llama 4 vision was retired on Groq in July 2026; Qwen 3.8 is its public vision model.
+    GROQ_VISION_MODELS: z.string().default('qwen/qwen3.8-27b'),
     KHATA_SCAN_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(25_000),
     KHATA_SCAN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
     /** demo: only the seeded demo phones can log in (the public build). open: any known number. */
