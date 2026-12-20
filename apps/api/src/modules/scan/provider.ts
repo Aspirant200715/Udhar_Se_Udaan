@@ -46,6 +46,11 @@ export const DEFAULT_GEMINI_MODELS = [
   'gemini-2.0-flash-lite',
 ];
 
+export const DEFAULT_GROQ_VISION_MODELS = [
+  'meta-llama/llama-4-scout-17b-16e-instruct',
+  'meta-llama/llama-4-maverick-17b-128e-instruct',
+];
+
 const MAX_EXTRACTED_ENTRIES = 25;
 const DEFAULT_429_COOLDOWN_SECONDS = 60;
 const DEFAULT_503_COOLDOWN_SECONDS = 30;
@@ -261,6 +266,179 @@ class ModelCooldownError extends Error {
   ) {
     super(message);
     this.name = 'ModelCooldownError';
+  }
+}
+
+type GroqApiResponse = {
+  choices?: Array<{
+    message?: { content?: string };
+  }>;
+  error?: { message?: string };
+};
+
+/**
+ * Groq Vision paper-khata extractor (Llama 4 Scout / Maverick) with multi-model fallback.
+ * Uses Groq's OpenAI-compatible chat completions endpoint; no extra SDK needed.
+ */
+export class GroqKhataScanner implements KhataScanProvider {
+  private readonly models: string[];
+  private readonly cooldownUntil = new Map<string, number>();
+
+  constructor(
+    private readonly apiKey: string,
+    models: string[] = DEFAULT_GROQ_VISION_MODELS,
+    private readonly timeoutMs = 25_000,
+    private readonly request: typeof fetch = fetch,
+    private readonly now: () => number = Date.now,
+  ) {
+    const cleaned = models.map((m) => m.trim()).filter(Boolean);
+    this.models = cleaned.length ? cleaned : DEFAULT_GROQ_VISION_MODELS;
+  }
+
+  async scan(imageBase64: string, mimeType: string, options: ScanOptions): Promise<RawKhataScan> {
+    const now = this.now();
+    const warnings: string[] = [];
+    let sawRateLimit = false;
+    let minRetrySeconds = DEFAULT_429_COOLDOWN_SECONDS;
+    let lastError: unknown;
+
+    for (let i = 0; i < this.models.length; i += 1) {
+      const model = this.models[i]!;
+      const blockedUntil = this.cooldownUntil.get(model);
+      if (blockedUntil && blockedUntil > now) {
+        sawRateLimit = true;
+        minRetrySeconds = Math.min(minRetrySeconds, Math.max(1, Math.ceil((blockedUntil - now) / 1000)));
+        continue;
+      }
+
+      try {
+        const result = await this.callModel(model, imageBase64, mimeType, options);
+        if (i > 0) warnings.push(`Primary Groq model was busy; scanned with fallback (${model}).`);
+        return {
+          entries: result.entries,
+          model: `groq:${model}`,
+          warnings: [...warnings, ...result.warnings],
+        };
+      } catch (error) {
+        lastError = error;
+        if (error instanceof ModelCooldownError) {
+          this.cooldownUntil.set(model, this.now() + error.cooldownSeconds * 1000);
+          if (error.isRateLimit) {
+            sawRateLimit = true;
+            minRetrySeconds = Math.min(minRetrySeconds, error.cooldownSeconds);
+          }
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    if (sawRateLimit) {
+      throw new KhataScanRateLimitedError(
+        minRetrySeconds,
+        `AI scanner hit its rate limit. Try again in about ${minRetrySeconds} seconds, or enter transactions manually.`,
+      );
+    }
+    throw new KhataScanProviderError('Groq vision scanner is temporarily unavailable.', { cause: lastError });
+  }
+
+  private async callModel(
+    model: string,
+    imageBase64: string,
+    mimeType: string,
+    options: ScanOptions,
+  ): Promise<{ entries: RawScannedEntry[]; warnings: string[] }> {
+    const body = {
+      model,
+      temperature: 0.1,
+      max_tokens: 2048,
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: buildPrompt(options) },
+            { type: 'image_url', image_url: { url: `data:${mimeType};base64,${imageBase64}` } },
+          ],
+        },
+      ],
+    };
+
+    let response: Response;
+    try {
+      response = await this.request('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.apiKey.trim()}`,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (error) {
+      throw new KhataScanProviderError('Groq vision request failed', { cause: error });
+    }
+
+    if (response.status === 429) {
+      const retry = parseRetryAfter(response.headers.get('retry-after')) ?? DEFAULT_429_COOLDOWN_SECONDS;
+      throw new ModelCooldownError(retry, true, `Groq model ${model} returned HTTP 429`);
+    }
+    if (response.status === 503 || response.status === 502 || response.status === 504) {
+      const retry = parseRetryAfter(response.headers.get('retry-after')) ?? DEFAULT_503_COOLDOWN_SECONDS;
+      throw new ModelCooldownError(retry, true, `Groq model ${model} returned HTTP ${response.status}`);
+    }
+    if (response.status === 404) {
+      throw new ModelCooldownError(NOT_FOUND_COOLDOWN_SECONDS, false, `Groq model ${model} not found`);
+    }
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const errBody = (await response.json()) as GroqApiResponse;
+        if (errBody.error?.message) detail = `: ${errBody.error.message.slice(0, 160)}`;
+      } catch {
+        // ignore non-JSON error body
+      }
+      throw new KhataScanProviderError(`Groq vision (${model}) returned HTTP ${response.status}${detail}`);
+    }
+
+    let payload: GroqApiResponse;
+    try {
+      payload = (await response.json()) as GroqApiResponse;
+    } catch (error) {
+      throw new KhataScanProviderError('Groq vision returned invalid JSON', { cause: error });
+    }
+
+    const text = payload.choices?.[0]?.message?.content?.trim();
+    if (!text) throw new KhataScanProviderError('Groq vision returned an empty response');
+    return parseGeminiJson(text);
+  }
+}
+
+/**
+ * Tries multiple providers in order (e.g. Gemini → Groq). If the primary provider hits its rate limit
+ * or fails, the next provider handles the scan seamlessly in the same request.
+ */
+export class FallbackKhataScanner implements KhataScanProvider {
+  constructor(private readonly providers: Array<{ name: string; provider: KhataScanProvider }>) {}
+
+  async scan(imageBase64: string, mimeType: string, options: ScanOptions): Promise<RawKhataScan> {
+    let lastError: unknown;
+    for (let i = 0; i < this.providers.length; i += 1) {
+      const { provider } = this.providers[i]!;
+      try {
+        const result = await provider.scan(imageBase64, mimeType, options);
+        if (i > 0) {
+          return {
+            ...result,
+            warnings: [`Primary AI provider was busy; scanned with ${this.providers[i]!.name}.`, ...result.warnings],
+          };
+        }
+        return result;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError instanceof Error ? lastError : new KhataScanProviderError('All khata scan providers failed');
   }
 }
 

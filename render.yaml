@@ -28,6 +28,8 @@ services:
         sync: false
       - key: KHATA_SCAN_PROVIDER
         value: auto
+      - key: GROQ_API_KEY
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: DATABASE_URL

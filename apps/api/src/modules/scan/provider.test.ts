@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { KhataScanCache } from './cache';
 import {
+  FallbackKhataScanner,
   GeminiKhataScanner,
+  GroqKhataScanner,
   KhataScanRateLimitedError,
   MockKhataScanner,
   parseGeminiJson,
@@ -111,5 +113,45 @@ describe('KhataScanCache', () => {
     expect(r1.cached).toBe(false);
     expect(r2.cached).toBe(true);
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GroqKhataScanner & FallbackKhataScanner', () => {
+  it('extracts khata entries via Groq OpenAI-compatible vision API', async () => {
+    const mockFetch = vi.fn(async () =>
+      jsonResponse({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                entries: [{ rawText: 'Ramesh 200 jama', customerName: 'Ramesh', amountRupees: 200, type: 'REPAYMENT', note: null, confidence: 0.94 }],
+                warnings: [],
+              }),
+            },
+          },
+        ],
+      }),
+    ) as unknown as typeof fetch;
+
+    const groq = new GroqKhataScanner('gsk-test', ['meta-llama/llama-4-scout-17b-16e-instruct'], 5_000, mockFetch);
+    const result = await groq.scan('aW1hZ2U=', 'image/jpeg', { knownCustomerNames: ['Ramesh'] });
+    expect(result.model).toBe('groq:meta-llama/llama-4-scout-17b-16e-instruct');
+    expect(result.entries[0]).toMatchObject({ customerName: 'Ramesh', amountPaise: 20_000, type: 'REPAYMENT' });
+  });
+
+  it('falls back to the secondary provider when the primary hits rate limit', async () => {
+    const rateLimited = new GeminiKhataScanner(
+      'k',
+      ['m1'],
+      5_000,
+      vi.fn(async () => jsonResponse({}, 429)) as unknown as typeof fetch,
+    );
+    const fallback = new FallbackKhataScanner([
+      { name: 'Gemini Vision', provider: rateLimited },
+      { name: 'Mock', provider: new MockKhataScanner('ok') },
+    ]);
+    const res = await fallback.scan('aW1hZ2U=', 'image/jpeg', { knownCustomerNames: ['Sunita'] });
+    expect(res.model).toBe('mock-khata-v1');
+    expect(res.warnings[0]).toContain('scanned with Mock');
   });
 });

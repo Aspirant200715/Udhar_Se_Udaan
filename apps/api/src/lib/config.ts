@@ -23,10 +23,12 @@ const Env = z
     STT_API_KEY: z.string().optional(),
     STT_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(15_000),
     VOICE_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
-    /** auto: uses Gemini when GEMINI_API_KEY is set, else falls back to mock so deploys never crash on boot. */
-    KHATA_SCAN_PROVIDER: z.enum(['auto', 'gemini', 'mock']).default('auto'),
+    /** auto: uses Gemini + Groq fallback when keys are set, else falls back to mock so deploys never crash on boot. */
+    KHATA_SCAN_PROVIDER: z.enum(['auto', 'gemini', 'groq', 'mock']).default('auto'),
     GEMINI_API_KEY: z.string().optional(),
     GEMINI_MODELS: z.string().default('gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite'),
+    GROQ_API_KEY: z.string().optional(),
+    GROQ_VISION_MODELS: z.string().default('meta-llama/llama-4-scout-17b-16e-instruct,meta-llama/llama-4-maverick-17b-128e-instruct'),
     KHATA_SCAN_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(25_000),
     KHATA_SCAN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
     /** demo: only the seeded demo phones can log in (the public build). open: any known number. */
@@ -41,6 +43,10 @@ const Env = z
   .refine((e) => e.KHATA_SCAN_PROVIDER !== 'gemini' || !!e.GEMINI_API_KEY, {
     path: ['GEMINI_API_KEY'],
     message: 'GEMINI_API_KEY is required when KHATA_SCAN_PROVIDER is gemini',
+  })
+  .refine((e) => e.KHATA_SCAN_PROVIDER !== 'groq' || !!e.GROQ_API_KEY, {
+    path: ['GROQ_API_KEY'],
+    message: 'GROQ_API_KEY is required when KHATA_SCAN_PROVIDER is groq',
   })
   // The OTP is simulated (fixed code). A public server must not let that code open arbitrary accounts.
   .refine((e) => e.NODE_ENV !== 'production' || e.LOGIN_MODE === 'demo', {

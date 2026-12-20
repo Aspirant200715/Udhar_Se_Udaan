@@ -9,7 +9,9 @@ import { matchCandidates } from '../voice/extractor';
 import type { SupportedLanguage } from '../voice/provider';
 import { KhataScanCache } from './cache';
 import {
+  FallbackKhataScanner,
   GeminiKhataScanner,
+  GroqKhataScanner,
   KhataScanRateLimitedError,
   MockKhataScanner,
   type KhataScanProvider,
@@ -99,11 +101,25 @@ function createScanner(config: ReturnType<typeof getConfig>): KhataScanProvider 
   if (config.KHATA_SCAN_PROVIDER === 'mock') {
     return new MockKhataScanner('Running in mock scan mode.');
   }
-  if (config.GEMINI_API_KEY) {
-    const models = config.GEMINI_MODELS.split(',').map((m) => m.trim()).filter(Boolean);
-    return new GeminiKhataScanner(config.GEMINI_API_KEY, models, config.KHATA_SCAN_TIMEOUT_MS);
+  const geminiModels = config.GEMINI_MODELS.split(',').map((m) => m.trim()).filter(Boolean);
+  const groqModels = config.GROQ_VISION_MODELS.split(',').map((m) => m.trim()).filter(Boolean);
+  if (config.KHATA_SCAN_PROVIDER === 'groq') {
+    return new GroqKhataScanner(config.GROQ_API_KEY!, groqModels, config.KHATA_SCAN_TIMEOUT_MS);
   }
-  return new MockKhataScanner('GEMINI_API_KEY is not configured on the server; showing sample khata entries.');
+  if (config.KHATA_SCAN_PROVIDER === 'gemini') {
+    return new GeminiKhataScanner(config.GEMINI_API_KEY!, geminiModels, config.KHATA_SCAN_TIMEOUT_MS);
+  }
+  // auto: chain Groq and Gemini when both are configured (Groq first if Gemini is rate-limited, or Gemini → Groq).
+  const chain: Array<{ name: string; provider: KhataScanProvider }> = [];
+  if (config.GROQ_API_KEY) {
+    chain.push({ name: 'Groq Vision', provider: new GroqKhataScanner(config.GROQ_API_KEY, groqModels, config.KHATA_SCAN_TIMEOUT_MS) });
+  }
+  if (config.GEMINI_API_KEY) {
+    chain.push({ name: 'Gemini Vision', provider: new GeminiKhataScanner(config.GEMINI_API_KEY, geminiModels, config.KHATA_SCAN_TIMEOUT_MS) });
+  }
+  if (chain.length === 1) return chain[0]!.provider;
+  if (chain.length > 1) return new FallbackKhataScanner(chain);
+  return new MockKhataScanner('Neither GROQ_API_KEY nor GEMINI_API_KEY is configured; showing sample khata entries.');
 }
 
 function decodeBase64(value: string): Buffer {
