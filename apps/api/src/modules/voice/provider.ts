@@ -10,6 +10,8 @@ export interface SttProvider {
     audio: Buffer,
     mimeType: string,
     languageHint?: SupportedLanguage,
+    /** Words to listen for, e.g. this shop's customer names. Providers without biasing ignore it. */
+    keyterms?: string[],
   ): Promise<Transcription>;
 }
 
@@ -113,8 +115,10 @@ export class GnaniSttProvider implements SttProvider {
     private readonly request: typeof fetch = fetch,
   ) {}
 
-  async transcribe(audio: Buffer, mimeType: string, languageHint?: SupportedLanguage): Promise<Transcription> {
+  async transcribe(audio: Buffer, mimeType: string, languageHint?: SupportedLanguage, keyterms: string[] = []): Promise<Transcription> {
     const form = new FormData();
+    // Biases recognition toward this shop's customer names, which are otherwise often misheard.
+    if (keyterms.length) form.set('keyterms', JSON.stringify(keyterms.slice(0, 200)));
     // Gnani detects the format from the file extension; mp4 audio from phones is an m4a container.
     form.set('audio_file', new Blob([Uint8Array.from(audio)], { type: mimeType }), gnaniFileName(mimeType));
     form.set('model', 'prisma-v3.0');

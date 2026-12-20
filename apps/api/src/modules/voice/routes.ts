@@ -16,6 +16,8 @@ import {
   type SupportedLanguage,
 } from './provider';
 
+const LEDGER_TERMS = ['udhaar', 'उधार', 'वापस', 'जमा', 'ಸಾಲ', 'ಜಮಾ', 'rupaye', 'रुपये'];
+
 const routes: FastifyPluginAsync = async (app) => {
   const config = getConfig();
   const provider: SttProvider = config.STT_PROVIDER === 'sarvam'
@@ -32,17 +34,6 @@ const routes: FastifyPluginAsync = async (app) => {
 
     const audio = decodeBase64(body.audioBase64);
     const languageHint = body.languageHint as SupportedLanguage | undefined;
-    let transcription;
-    try {
-      transcription = await transcriptionCache.transcribe(audio, body.mimeType, languageHint, provider);
-    } catch (error) {
-      if (error instanceof NoSpeechError) {
-        throw new AppError('VALIDATION_FAILED', "We couldn't hear anything. Hold the button and speak clearly, or enter it by hand.");
-      }
-      req.log.warn({ errorType: error instanceof Error ? error.name : 'UnknownError' }, 'voice transcription unavailable');
-      throw new AppError('VOICE_PROVIDER_UNAVAILABLE', 'Voice transcription is unavailable. Enter the transaction manually.');
-    }
-
     const rows = await prisma.merchantCustomer.findMany({
       where: { merchantId: auth.merchantId },
       select: {
@@ -51,6 +42,20 @@ const routes: FastifyPluginAsync = async (app) => {
         customer: { select: { name: true } },
       },
     });
+    // This shop's customer names plus the ledger words, so the provider hears them correctly.
+    const keyterms = [...new Set([...rows.flatMap((r) => [r.displayName, r.customer.name]), ...LEDGER_TERMS])];
+    let transcription;
+    try {
+      transcription = await transcriptionCache.transcribe(audio, body.mimeType, languageHint, provider, keyterms);
+    } catch (error) {
+      if (error instanceof NoSpeechError) {
+        throw new AppError('VALIDATION_FAILED', "We couldn't hear anything. Hold the button and speak clearly, or enter it by hand.");
+      }
+      req.log.warn({ errorType: error instanceof Error ? error.name : 'UnknownError' }, 'voice transcription unavailable');
+      throw new AppError('VOICE_PROVIDER_UNAVAILABLE', 'Voice transcription is unavailable. Enter the transaction manually.');
+    }
+
+
     const candidates = rows.map((row) => ({
       merchantCustomerId: row.id,
       displayName: row.displayName,

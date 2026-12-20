@@ -24,15 +24,16 @@ export class TranscriptionCache {
     mimeType: string,
     languageHint: SupportedLanguage | undefined,
     provider: SttProvider,
+    keyterms: string[] = [],
   ): Promise<Transcription> {
     this.pruneExpired();
     const hash = createHash('sha256').update(audio).digest('hex');
-    const key = `${hash}:${mimeType}:${languageHint ?? ''}`;
+    const key = `${hash}:${mimeType}:${languageHint ?? ''}:${keyterms.join('|')}`;
     const existing = this.entries.get(key);
     if (existing && existing.expiresAt > this.now()) return existing.promise;
 
     const entry: CacheEntry = {
-      promise: Promise.resolve().then(() => provider.transcribe(audio, mimeType, languageHint)),
+      promise: Promise.resolve().then(() => provider.transcribe(audio, mimeType, languageHint, keyterms)),
       expiresAt: this.now() + this.ttlMs,
     };
     this.entries.set(key, entry);
