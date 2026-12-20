@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { OPENAPI_PATH, buildOpenApiYaml, normalizeEol } from '../scripts/openapi';
 import { buildOpenApiDocument } from '../scripts/openapi';
 import {
-  API_BODY_LIMIT_BYTES, AckEntryBody, MAX_AUDIO_BASE64_CHARS, CreateCustomerBody, CreateLedgerEntryBody, CreatePaymentBody, GrantConsentBody, LedgerEntrySchema,
+  API_BODY_LIMIT_BYTES, AckEntryBody, MAX_AUDIO_BASE64_CHARS, MAX_IMAGE_BASE64_CHARS, CreateCustomerBody, CreateLedgerEntryBody, CreatePaymentBody, GrantConsentBody, LedgerEntrySchema,
   OtpVerifyBody, PageQuery, ROUTES, RecordRepaymentBody, routeErrors,
 } from './index';
 
@@ -107,6 +107,7 @@ describe('voice upload size', () => {
   it('fails schema validation before the API body limit is reached', () => {
     const jsonOverhead = 1_000; // keys, mimeType, languageHint, quotes
     expect(MAX_AUDIO_BASE64_CHARS + jsonOverhead).toBeLessThan(API_BODY_LIMIT_BYTES);
+    expect(MAX_IMAGE_BASE64_CHARS + jsonOverhead).toBeLessThan(API_BODY_LIMIT_BYTES);
   });
 });
 

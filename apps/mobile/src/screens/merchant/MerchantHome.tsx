@@ -30,6 +30,7 @@ import { offlineSqliteStore } from '../../offline/sqlite-store';
 import type { OfflineOperation } from '../../offline/types';
 import { useOfflineQueue } from '../../offline/useOfflineQueue';
 import { CreditTab } from './CreditTab';
+import { KhataScanView, type ScannedDraftSave } from './KhataScanView';
 import { useVoiceRecorder } from './useVoiceRecorder';
 import { useMerchantData, type KhataDetail, type MerchantSummary } from './useMerchantData';
 
@@ -64,8 +65,11 @@ export default function MerchantHome() {
   const [write, setWrite] = useState<WriteState>({ busy: false, error: null });
   const [selectedCustomer, setSelectedCustomer] = useState<MerchantCustomer | null>(null);
   const [detail, setDetail] = useState<KhataDetail | null>(null);
-  useBack(!!selectedCustomer || tab !== 'Speak', () => {
-    if (selectedCustomer) { setSelectedCustomer(null); setDetail(null); } else setTab('Speak');
+  const [scanOpen, setScanOpen] = useState(false);
+  useBack(scanOpen || !!selectedCustomer || tab !== 'Speak', () => {
+    if (scanOpen) setScanOpen(false);
+    else if (selectedCustomer) { setSelectedCustomer(null); setDetail(null); }
+    else setTab('Speak');
   });
   const [customerId, setCustomerId] = useState('');
   const [amountText, setAmountText] = useState('');
@@ -192,6 +196,33 @@ export default function MerchantHome() {
     onSuccess();
     await refreshDashboard();
     if (selectedCustomer) await refreshDetail(selectedCustomer);
+  }
+
+  async function saveScannedEntry(draft: ScannedDraftSave): Promise<string | null> {
+    if (!ownerUserId) return t('Sign in before saving this entry.');
+    const txnId = newClientTxnId().replace(/-/gu, '');
+    try {
+      await offlineSqliteStore.enqueueLedger({
+        ownerUserId,
+        operationId: txnId,
+        kind: draft.type,
+        ...(draft.localCustomerId ? { localCustomerId: draft.localCustomerId } : { merchantCustomerId: draft.merchantCustomerId }),
+        customerName: draft.customerDisplayName,
+        clientTxnId: txnId,
+        payload: {
+          type: draft.type,
+          amountPaise: draft.amountPaise,
+          source: EntrySource.MANUAL,
+          transcript: draft.transcript,
+        },
+        createdAt: Date.now(),
+      });
+      await refreshOfflineState();
+      if (networkConnected !== false) void syncQueue();
+      return null;
+    } catch {
+      return t('Could not save this entry. Please try again.');
+    }
   }
 
   function submitVoiceEntry() {
@@ -390,7 +421,15 @@ export default function MerchantHome() {
       ) : null}
 
       <View style={s.content}>
-        {tab === 'Speak' ? (
+        {tab === 'Speak' && scanOpen ? (
+          <KhataScanView
+            language={language}
+            customers={filteredCustomers}
+            onSaveEntry={saveScannedEntry}
+            onClose={() => setScanOpen(false)}
+          />
+        ) : null}
+        {tab === 'Speak' && !scanOpen ? (
           <ScrollView contentContainerStyle={s.scrollContent} keyboardShouldPersistTaps="handled">
             <Text style={s.heading}>{t('Speak your khata')}</Text>
             <Text style={s.subtitle}>{t('Hold the button and say the name, amount and udhaar or repayment.')}</Text>
@@ -411,6 +450,28 @@ export default function MerchantHome() {
             >
               {voiceBusy ? <ActivityIndicator color={colors.white} /> : <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: recording ? 'rgba(255,255,255,0.2)' : colors.marigold, alignItems: 'center', justifyContent: 'center' }}><Icon name={recording ? 'stop' : 'mic'} size={32} color={recording ? colors.white : colors.navy} strong /></View>}
               <Text style={s.recordLabel}>{recording ? t('Recording {seconds}s of 30. Release to stop.', { seconds: Math.min(30, Math.floor(recorderState.durationMillis / 1000)) }) : voiceBusy ? t('Listening…') : t('Hold to talk')}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setScanOpen(true)}
+              disabled={voiceBusy || write.busy}
+              accessibilityRole="button"
+              accessibilityLabel={t('Scan paper khata')}
+              style={[s.scanButton, (voiceBusy || write.busy) && s.disabled]}
+            >
+              <View style={s.scanIconWrap}>
+                <Icon name="camera" size={22} color={colors.blue} strong />
+              </View>
+              <View style={{ flex: 1 }}>
+                <View style={s.scanTitleRow}>
+                  <Text style={s.scanTitle}>{t('Scan paper khata')}</Text>
+                  <View style={s.aiTag}>
+                    <Icon name="sparkles" size={12} color={colors.blue} />
+                    <Text style={s.aiTagText}>AI</Text>
+                  </View>
+                </View>
+                <Text style={s.scanSubtitle}>{t('Snap a photo of your handwritten notebook')}</Text>
+              </View>
+              <Icon name="chevron" size={18} color={colors.muted} />
             </Pressable>
             {recording ? <Text style={s.helper}>{t('Recording stops automatically at 30 seconds.')}</Text> : null}
             {voiceError ? <Notice message={voiceError} onClose={() => setVoiceError(null)} /> : null}
@@ -647,6 +708,13 @@ const s = StyleSheet.create({
   recordButton: { minHeight: 168, borderRadius: 24, backgroundColor: colors.navy, alignItems: 'center', justifyContent: 'center', padding: 18, gap: 12, borderBottomWidth: 4, borderBottomColor: colors.marigold },
   recordingButton: { backgroundColor: colors.danger, borderBottomColor: colors.danger },
   recordLabel: { color: colors.white, fontWeight: '700', fontSize: 17, textAlign: 'center' },
+  scanButton: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1.5, borderRadius: 18, padding: 14, ...shadow },
+  scanIconWrap: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.blueSoft, alignItems: 'center', justifyContent: 'center' },
+  scanTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  scanTitle: { color: colors.navy, fontWeight: '800', fontSize: 16 },
+  scanSubtitle: { color: colors.muted, fontSize: 13, marginTop: 2 },
+  aiTag: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.blueSoft, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 },
+  aiTagText: { color: colors.blue, fontSize: 11, fontWeight: '800' },
   helper: { color: colors.muted, fontSize: 14, textAlign: 'center' },
   card: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: 18, padding: 18, gap: 12, ...shadow },
   cardTitle: { color: colors.navy, fontWeight: '800', fontSize: 18, letterSpacing: -0.2 },

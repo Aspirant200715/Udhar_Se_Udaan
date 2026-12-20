@@ -197,7 +197,7 @@ describe.skipIf(!hasDatabase)('auth API', () => {
   });
 
   it('maps body-size, content-type and malformed JSON errors to codes that match the HTTP status', async () => {
-    const big = await app.inject({ method: 'POST', url: '/v1/auth/otp/request', payload: { phone: 'x'.repeat(1_100_000) }, remoteAddress: nextIp() });
+    const big = await app.inject({ method: 'POST', url: '/v1/auth/otp/request', payload: { phone: 'x'.repeat(2_600_000) }, remoteAddress: nextIp() });
     expect(big.statusCode).toBe(413);
     expect(big.json()).toMatchObject({ ok: false, error: { code: 'PAYLOAD_TOO_LARGE' } });
 

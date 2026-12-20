@@ -43,7 +43,7 @@ describe('simulated lender rules', () => {
     expect(simulateLender([features({ disputeCount: 3 })]).decision).toBe('REFER');
   });
 
-  it('keeps every approved limit inside the ₹250–₹1,000 pilot band', () => {
+  it('keeps every approved limit inside the ₹2,500–₹10,000 band', () => {
     const best = simulateLender([features({ repaidTabs: 20, onTimeTabs: 20, historyDays: 90, monthlySpendPaise: 500_000 })]);
     expect(best.limitPaise).toBe(MAX_LIMIT_PAISE);
     const disputed = simulateLender([features({ repaidTabs: 3, onTimeTabs: 2, disputeCount: 2 })]);
@@ -54,7 +54,7 @@ describe('simulated lender rules', () => {
   it('is deterministic and always labels itself simulated', () => {
     const input = [features({ repaidTabs: 12, onTimeTabs: 11, historyDays: 70 })];
     expect(simulateLender(input)).toEqual(simulateLender(input));
-    expect(simulateLender(input)).toMatchObject({ decision: 'APPROVED', limitPaise: 25_000 + 25_000 + 25_000 + 10_000 });
+    expect(simulateLender(input)).toMatchObject({ decision: 'APPROVED', limitPaise: 250_000 + 250_000 + 250_000 + 100_000 });
     for (const result of [simulateLender([]), simulateLender(input)]) {
       expect(result.reasons[0]).toMatch(/^Simulated lender/);
     }

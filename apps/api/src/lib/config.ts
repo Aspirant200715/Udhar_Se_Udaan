@@ -23,6 +23,12 @@ const Env = z
     STT_API_KEY: z.string().optional(),
     STT_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(15_000),
     VOICE_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
+    /** auto: uses Gemini when GEMINI_API_KEY is set, else falls back to mock so deploys never crash on boot. */
+    KHATA_SCAN_PROVIDER: z.enum(['auto', 'gemini', 'mock']).default('auto'),
+    GEMINI_API_KEY: z.string().optional(),
+    GEMINI_MODELS: z.string().default('gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash'),
+    KHATA_SCAN_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(25_000),
+    KHATA_SCAN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
     /** demo: only the seeded demo phones can log in (the public build). open: any known number. */
     LOGIN_MODE: z.enum(['open', 'demo']).default('open'),
     /** Behind a proxy (Render, Fly…): take the client IP from X-Forwarded-For for rate limits. */
@@ -31,6 +37,10 @@ const Env = z
   .refine((e) => e.STT_PROVIDER === 'mock' || !!e.STT_API_KEY, {
     path: ['STT_API_KEY'],
     message: 'STT_API_KEY is required when STT_PROVIDER is sarvam or gnani',
+  })
+  .refine((e) => e.KHATA_SCAN_PROVIDER !== 'gemini' || !!e.GEMINI_API_KEY, {
+    path: ['GEMINI_API_KEY'],
+    message: 'GEMINI_API_KEY is required when KHATA_SCAN_PROVIDER is gemini',
   })
   // The OTP is simulated (fixed code). A public server must not let that code open arbitrary accounts.
   .refine((e) => e.NODE_ENV !== 'production' || e.LOGIN_MODE === 'demo', {

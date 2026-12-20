@@ -2,14 +2,14 @@ import { z } from 'zod';
 import { ErrorCode } from './api';
 import { ShortlistBand } from './enums';
 import {
-  ConsentRecordSchema, CreditAssessmentSchema, CreditOfferSchema, LedgerEntrySchema, LenderAssessmentSchema,
+  ConsentRecordSchema, CreditAssessmentSchema, CreditOfferSchema, KhataScanResultSchema, LedgerEntrySchema, LenderAssessmentSchema,
   MerchantCustomerSchema, MerchantSchema, MerchantSettlementSchema, PaymentAttemptSchema, PostpaidAccountSchema,
   PostpaidRepaymentSchema, RepaymentAllocationSchema, ShortlistReasonSchema, UserSchema, VoiceExtractionSchema,
 } from './models';
 import { Id, IdParams, IsoDateTime, PageQuery, PaiseOrZero, page } from './primitives';
 import {
   AcceptOfferBody, AckEntryBody, CreateCustomerBody, CreateLedgerEntryBody, CreatePaymentBody, CustomerListQuery,
-  GrantConsentBody, KhataParams, OtpRequestBody, OtpVerifyBody, PostpaidRepaymentBody, RecordRepaymentBody,
+  GrantConsentBody, KhataParams, KhataScanBody, OtpRequestBody, OtpVerifyBody, PostpaidRepaymentBody, RecordRepaymentBody,
   RequestAssessmentBody, ReverseEntryBody, VoiceExtractBody,
 } from './schemas';
 
@@ -150,6 +150,9 @@ export const ROUTES: RouteDef[] = [
 
   // voice (#7)
   { method: 'POST', path: '/v1/voice/extract', summary: 'Audio to a draft extraction (no DB write)', owner: K, issue: 7, caller: 'merchant', idempotent: false, body: VoiceExtractBody, response: VoiceExtractionSchema, errors: ['RATE_LIMITED', 'VOICE_PROVIDER_UNAVAILABLE'] },
+
+  // paper khata scan (Gemini Vision)
+  { method: 'POST', path: '/v1/scan/khata', summary: 'Paper khata photo to draft ledger entries (no DB write)', owner: K, issue: 25, caller: 'merchant', idempotent: false, body: KhataScanBody, response: KhataScanResultSchema, errors: ['RATE_LIMITED', 'KHATA_SCAN_UNAVAILABLE'] },
 
   // ledger (#5, #6)
   { method: 'POST', path: '/v1/ledger/entries', summary: 'Create a draft entry (PENDING_CONFIRMATION)', owner: K, issue: 5, caller: 'merchant', idempotent: true, body: CreateLedgerEntryBody, response: LedgerEntrySchema, errors: ['NOT_FOUND', 'CONFLICT'] },

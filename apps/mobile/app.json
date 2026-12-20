@@ -21,7 +21,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Udhaar se Udaan to scan a shop's QR code to pay.",
+          "cameraPermission": "Allow Udhaar se Udaan to scan a shop's QR code or a paper khata page.",
           "recordAudioAndroid": false
         }
       ],

@@ -42,6 +42,19 @@ export const VoiceExtractBody = z.object({
 });
 export type VoiceExtractBody = z.infer<typeof VoiceExtractBody>;
 
+// ---- paper khata scan ----
+/**
+ * Compressed phone photo of a handwritten paper khata page. Capped below API_BODY_LIMIT_BYTES
+ * so oversized images fail validation cleanly: 2,000,000 base64 chars ≈ 1.5 MB image.
+ */
+export const MAX_IMAGE_BASE64_CHARS = 2_000_000;
+export const KhataScanBody = z.object({
+  imageBase64: z.string().min(1).max(MAX_IMAGE_BASE64_CHARS),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+  languageHint: z.enum(['hi-IN', 'kn-IN', 'en-IN']).optional(),
+});
+export type KhataScanBody = z.infer<typeof KhataScanBody>;
+
 // ---- ledger (#5, #6) ----
 /** Draft entry. Repayments use POST /v1/ledger/repayments; `direction` is required only for ADJUSTMENT. */
 export const CreateLedgerEntryBody = z

@@ -76,6 +76,25 @@ export const VoiceExtractionSchema = z.object({
 });
 export type VoiceExtraction = z.infer<typeof VoiceExtractionSchema>;
 
+export const KhataScanItemSchema = z.object({
+  rawText: z.string().describe('Line read from the handwritten khata page'),
+  customerName: z.string().nullable(),
+  candidates: z.array(VoiceCandidateSchema).describe('Existing khatas that match the written name; empty if none'),
+  amountPaise: PaiseAmount.nullable(),
+  type: z.enum([LedgerEntryType.UDHAAR, LedgerEntryType.REPAYMENT]).nullable(),
+  note: z.string().nullable().describe('Optional item or remark read from the line, e.g. "2kg atta"'),
+  confidence: z.number().min(0).max(1).describe('Below 0.7 the app highlights manual review'),
+});
+export type KhataScanItem = z.infer<typeof KhataScanItemSchema>;
+
+export const KhataScanResultSchema = z.object({
+  entries: z.array(KhataScanItemSchema).describe('Draft entries extracted from the paper khata photo; never written to DB automatically'),
+  model: z.string().describe('Gemini model or mock provider that produced the extraction'),
+  cached: z.boolean().describe('True when served from cache without calling Gemini'),
+  warnings: z.array(z.string()).describe('Non-fatal notices such as fallback model usage or illegible lines'),
+});
+export type KhataScanResult = z.infer<typeof KhataScanResultSchema>;
+
 export const ShortlistReasonSchema = z.object({ code: z.string(), text: z.string() });
 export type ShortlistReason = z.infer<typeof ShortlistReasonSchema>;
 

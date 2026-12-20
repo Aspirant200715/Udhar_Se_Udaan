@@ -2,10 +2,10 @@ import { LenderDecision } from '@udaan/shared';
 import type { RepaymentFeatures } from '../intelligence/service';
 
 // Simulated lender: deterministic rules over the khata features the customer consented to share.
-// No real lender is called. Limits stay inside the ₹250–₹1,000 pilot band.
-export const LENDER_RULES_VERSION = 'simulated-lender-v1';
-export const MIN_LIMIT_PAISE = 25_000;
-export const MAX_LIMIT_PAISE = 100_000;
+// No real lender is called. Limits stay inside the ₹2,500–₹10,000 band.
+export const LENDER_RULES_VERSION = 'simulated-lender-v2';
+export const MIN_LIMIT_PAISE = 250_000;
+export const MAX_LIMIT_PAISE = 1_000_000;
 export const MIN_REPAID_TABS = 3;
 export const MAX_OPEN_TAB_DAYS = 60;
 export const MIN_ON_TIME_PCT = 60;
@@ -55,13 +55,13 @@ export function simulateLender(khatas: RepaymentFeatures[]): LenderResult {
     limit += paise;
     reasons.push(`${paise >= 0 ? '+' : '−'}${rupees(Math.abs(paise))}: ${reason}`);
   };
-  if (onTimePct >= 90) add(25_000, `${onTimePct}% of tabs cleared within 30 days.`);
-  else if (onTimePct >= 75) add(10_000, `${onTimePct}% of tabs cleared within 30 days.`);
-  if (repaidTabs >= 10) add(25_000, `${repaidTabs} fully repaid tabs across ${shops}.`);
-  else if (repaidTabs >= 5) add(10_000, `${repaidTabs} fully repaid tabs across ${shops}.`);
-  if (historyDays >= 60) add(10_000, `${historyDays} days of khata history.`);
-  if (monthlySpendPaise >= 100_000) add(15_000, `${rupees(monthlySpendPaise)} of udhaar in the last 30 days.`);
-  if (disputes > 0) add(-10_000 * disputes, `${disputes} disputed entr${disputes === 1 ? 'y' : 'ies'}.`);
+  if (onTimePct >= 90) add(250_000, `${onTimePct}% of tabs cleared within 30 days.`);
+  else if (onTimePct >= 75) add(100_000, `${onTimePct}% of tabs cleared within 30 days.`);
+  if (repaidTabs >= 10) add(250_000, `${repaidTabs} fully repaid tabs across ${shops}.`);
+  else if (repaidTabs >= 5) add(100_000, `${repaidTabs} fully repaid tabs across ${shops}.`);
+  if (historyDays >= 60) add(100_000, `${historyDays} days of khata history.`);
+  if (monthlySpendPaise >= 100_000) add(150_000, `${rupees(monthlySpendPaise)} of udhaar in the last 30 days.`);
+  if (disputes > 0) add(-100_000 * disputes, `${disputes} disputed entr${disputes === 1 ? 'y' : 'ies'}.`);
 
   const limitPaise = Math.min(MAX_LIMIT_PAISE, Math.max(MIN_LIMIT_PAISE, limit));
   if (limitPaise !== limit) reasons.push(`Limit capped to the pilot range ${rupees(MIN_LIMIT_PAISE)}–${rupees(MAX_LIMIT_PAISE)}.`);

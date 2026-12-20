@@ -704,6 +704,7 @@ components:
             - INVALID_STATE_TRANSITION
             - RATE_LIMITED
             - VOICE_PROVIDER_UNAVAILABLE
+            - KHATA_SCAN_UNAVAILABLE
             - PAYLOAD_TOO_LARGE
             - UNSUPPORTED_MEDIA_TYPE
             - INTERNAL
@@ -1296,6 +1297,191 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "503":
           description: VOICE_PROVIDER_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+  /v1/scan/khata:
+    post:
+      operationId: postScanKhata
+      summary: Paper khata photo to draft ledger entries (no DB write)
+      description: "Merchant JWT; only the caller's own merchant data. Owner: @Karthikeya63056, issue #25."
+      tags:
+        - scan
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                imageBase64:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000000
+                mimeType:
+                  type: string
+                  enum:
+                    - image/jpeg
+                    - image/png
+                    - image/webp
+                languageHint:
+                  type: string
+                  enum:
+                    - hi-IN
+                    - kn-IN
+                    - en-IN
+              required:
+                - imageBase64
+                - mimeType
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      entries:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            rawText:
+                              type: string
+                              description: Line read from the handwritten khata page
+                            customerName:
+                              type:
+                                - string
+                                - "null"
+                            candidates:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  merchantCustomerId:
+                                    type: string
+                                    format: uuid
+                                    description: UUID
+                                  displayName:
+                                    type: string
+                                  score:
+                                    type: number
+                                    minimum: 0
+                                    maximum: 1
+                                required:
+                                  - merchantCustomerId
+                                  - displayName
+                                  - score
+                              description: Existing khatas that match the written name; empty if none
+                            amountPaise:
+                              type:
+                                - integer
+                                - "null"
+                              exclusiveMinimum: 0
+                              maximum: 1000000000
+                              description: Amount in integer paise (₹1 = 100)
+                            type:
+                              type:
+                                - string
+                                - "null"
+                              enum:
+                                - UDHAAR
+                                - REPAYMENT
+                            note:
+                              type:
+                                - string
+                                - "null"
+                              description: Optional item or remark read from the line, e.g. "2kg atta"
+                            confidence:
+                              type: number
+                              minimum: 0
+                              maximum: 1
+                              description: Below 0.7 the app highlights manual review
+                          required:
+                            - rawText
+                            - customerName
+                            - candidates
+                            - amountPaise
+                            - type
+                            - note
+                            - confidence
+                        description: Draft entries extracted from the paper khata photo; never written to DB automatically
+                      model:
+                        type: string
+                        description: Gemini model or mock provider that produced the extraction
+                      cached:
+                        type: boolean
+                        description: True when served from cache without calling Gemini
+                      warnings:
+                        type: array
+                        items:
+                          type: string
+                        description: Non-fatal notices such as fallback model usage or illegible lines
+                    required:
+                      - entries
+                      - model
+                      - cached
+                      - warnings
+                  requestId:
+                    type: string
+                required:
+                  - ok
+                  - data
+                  - requestId
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413":
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "415":
+          description: UNSUPPORTED_MEDIA_TYPE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "429":
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "503":
+          description: KHATA_SCAN_UNAVAILABLE
           content:
             application/json:
               schema:

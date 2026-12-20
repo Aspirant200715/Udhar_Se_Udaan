@@ -26,5 +26,9 @@ services:
         value: gnani
       - key: STT_API_KEY
         sync: false
+      - key: KHATA_SCAN_PROVIDER
+        value: auto
+      - key: GEMINI_API_KEY
+        sync: false
       - key: DATABASE_URL
         sync: false

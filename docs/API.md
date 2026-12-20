@@ -16,6 +16,7 @@ Envelope: `{ ok: true, data, requestId }` or `{ ok: false, error: { code, messag
 | GET `/v1/merchants/me/customers` | merchant | khata list with outstanding | Karthikeya |
 | POST `/v1/merchants/me/customers` 🔑 | merchant | create/link customer by phone | Karthikeya |
 | POST `/v1/voice/extract` | merchant | bounded base64 audio → transcript/name/amount/type/confidence suggestions; ambiguous parses need review; provider errors allow manual entry; no ledger write | Karthikeya |
+| POST `/v1/scan/khata` | merchant | bounded base64 photo of a paper khata page → draft entries via Gemini Vision with model fallback & cache; no ledger write | Karthikeya |
 | POST `/v1/ledger/entries` 🔑 | merchant | draft entry (`PENDING_CONFIRMATION`), body has `clientTxnId` | Karthikeya |
 | POST `/v1/ledger/entries/:id/confirm` | merchant | → `CONFIRMED`, updates outstanding | Karthikeya |
 | POST `/v1/ledger/entries/:id/discard` | merchant | discards own pending draft; repeat is a no-op | Karthikeya |
