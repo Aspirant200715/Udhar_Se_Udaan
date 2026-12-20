@@ -42,7 +42,8 @@ for (const [value, words] of numberWordGroups) {
 
 const hundredWords = new Set(['hundred', 'सौ', 'sau', 'ನೂರು']);
 const connectors = new Set(['and', 'और', 'ಮತ್ತು']);
-const amountUnits = new Set(['rupee', 'rupees', 'rs', 'रुपया', 'रुपये', 'रुपए', 'ರೂಪಾಯಿ', 'ರೂಪಾಯಿಗಳು']);
+const ambiguousNumberWords = new Set(['do', 'दो']);
+const amountUnits = new Set(['rupee', 'rupees', 'rs', 'rupaye', 'rupaiye', 'rupay', 'rupaya', 'rupiya', 'रुपया', 'रुपये', 'रुपए', 'ರೂಪಾಯಿ', 'ರೂಪಾಯಿಗಳು']);
 const paiseUnits = new Set(['paise', 'paisa', 'पैसा', 'पैसे', 'ಪೈಸೆ']);
 const honorifics = new Set([
   'didi', 'di', 'bhabhi', 'bhabi', 'chacha', 'chachi', 'mausi', 'kaka', 'akka', 'akkaa', 'bhai', 'uncle', 'aunty', 'ji', 'amma', 'anna', 'bhaiya',
@@ -54,6 +55,7 @@ const stopWords = new Set([
   ...paiseUnits,
   ...connectors,
   'ko', 'ne', 'ka', 'ke', 'ki', 'likho', 'add', 'entry', 'karo', 'karna', 'do', 'diya', 'diye',
+  'mera', 'meri', 'मेरा', 'मेरी', 'likh', 'लिख', 'लिखो', 'de', 'दे', 'दो', 'dena', 'दीजिए',
   'wapas', 'jama', 'paid', 'pay', 'repaid', 'repayment', 'udhaar', 'udhar', 'credit', 'borrow',
   'ಗೆ', 'ಗೆಂದು', 'ಕೊಡು', 'ಕೊಟ್ಟೆ', 'ಕೊಟ್ಟರು', 'ಬರೆ', 'ಸಾಲ', 'ವಾಪಸ್', 'ಮರಳಿ', 'ಹಣ',
   'को', 'ने', 'का', 'के', 'की', 'लिखो', 'लिख', 'जोड़ो', 'करो', 'दिया', 'दिए', 'वापस',
@@ -158,7 +160,10 @@ function findAmountSpans(text: string): Span[] {
     }
     const words = tokens.slice(first, lastNumber + 1).map((token) => token.value).filter((word) => !connectors.has(word));
     const rupees = parseNumberWords(words);
-    if (rupees !== null) {
+    const next = tokens[lastNumber + 1]?.value ?? '';
+    // "likh do" / "de do" / "दे दो" mean "please write/give", not ₹2: a lone "do" counts only before rupees.
+    const verbDo = words.length === 1 && ambiguousNumberWords.has(words[0]!) && !amountUnits.has(next);
+    if (rupees !== null && !verbDo) {
       const start = tokens[first]!.start;
       const end = tokens[lastNumber]!.end;
       const after = tokens[lastNumber + 1];

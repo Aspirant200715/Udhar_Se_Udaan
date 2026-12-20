@@ -59,4 +59,11 @@ describe('voice phrase fixtures', () => {
     expect(extractor.extract('सीमा को ३४० रुपये उधार', 'hi-IN', []).amountPaise).toBe(34_000);
     expect(extractor.extract('ರವಿ, ೫೦ ರೂಪಾಯಿ ಸಾಲ', 'kn-IN', []).amountPaise).toBe(5_000);
   });
+
+  it('reads "likh do" / "दे दो" as a request, not ₹2, and keeps filler out of the name', () => {
+    const rows = [{ merchantCustomerId: 'a', displayName: 'Sunita didi', customerName: 'Sunita Devi' }];
+    expect(extractor.extract('Sunita didi ko 340 rupaye udhaar likh do', 'hi-IN', rows)).toMatchObject({ amountPaise: 34_000, customerName: 'Sunita' });
+    expect(extractor.extract('सुनीता दीदी को दो सौ उधार दे दो', 'hi-IN', rows)).toMatchObject({ amountPaise: 20_000, customerName: 'सुनीता' });
+    expect(extractor.extract('Sunita ko do rupaye udhaar', 'hi-IN', rows).amountPaise).toBe(200);
+  });
 });
