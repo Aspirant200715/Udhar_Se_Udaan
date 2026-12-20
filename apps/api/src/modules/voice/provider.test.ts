@@ -80,4 +80,12 @@ describe('GnaniSttProvider', () => {
     }));
     await expect(new GnaniSttProvider('k', 10, hanging).transcribe(Buffer.from('a'), 'audio/m4a')).rejects.toBeInstanceOf(SttProviderError);
   });
+
+  it('sends the shop\'s customer names as keyterms so they are heard correctly', async () => {
+    const request = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify({ success: true, transcript: 'Sunita Devi 340 रुपये उधार' }), { status: 200 }));
+    await new GnaniSttProvider('k', 1_000, request).transcribe(Buffer.from('a'), 'audio/m4a', 'hi-IN', ['Sunita didi', 'Ramesh']);
+    expect((request.mock.calls[0]![1]?.body as FormData).get('keyterms')).toBe('["Sunita didi","Ramesh"]');
+    await new GnaniSttProvider('k', 1_000, request).transcribe(Buffer.from('a'), 'audio/m4a');
+    expect((request.mock.calls[1]![1]?.body as FormData).get('keyterms')).toBeNull();
+  });
 });
