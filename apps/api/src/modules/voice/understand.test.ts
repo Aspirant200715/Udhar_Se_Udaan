@@ -44,6 +44,10 @@ describe('voice understanding', () => {
     const groq = new GroqVoiceUnderstanding('k', ['a', 'b'], 1_000, request);
     expect(await groq.understand('Sharma wali Sunita 340', khatas)).toMatchObject({ merchantCustomerId: id(2) });
     expect(JSON.parse(request.mock.calls[1]![1]!.body as string).model).toBe('b');
+    request.mockReset();
+    request.mockResolvedValueOnce(new Response('{"error":{"code":"json_validate_failed"}}', { status: 400 }))
+      .mockResolvedValueOnce(reply('{"customer": 3, "amountRupees": 200, "type": "REPAYMENT"}'));
+    expect(await new GroqVoiceUnderstanding('k', ['a', 'b'], 1_000, request).understand('Ramesh 200 wapas', khatas)).toMatchObject({ merchantCustomerId: id(3) });
     request.mockRejectedValue(new Error('offline'));
     expect(await groq.understand('x', khatas)).toBeNull();
   });
