@@ -7,21 +7,46 @@
 [![Hackathon](https://img.shields.io/badge/Paytm-Build%20for%20India%20AI%20Hackathon-00A3E0?style=for-the-badge)](https://devsemble.com/hackathons/paytm-build-for-india-ai-hackathon-bengaluru-by-paytm)
 [![Theme](https://img.shields.io/badge/Theme-Credit-0B2545?style=for-the-badge)](#1-team-and-theme)
 [![Team](https://img.shields.io/badge/Team-Radioactive-12855A?style=for-the-badge)](#1-team-and-theme)
-[![Status](https://img.shields.io/badge/Status-Idea%20submitted-F2A900?style=for-the-badge)](#roadmap)
+[![Status](https://img.shields.io/badge/Status-Working%20prototype-F2A900?style=for-the-badge)](#roadmap)
+[![Download APK](https://img.shields.io/badge/Android-Download%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Aspirant200715/Udhar_Se_Udaan/releases/latest/download/udhaar-se-udaan.apk)
 
-[One-pager (PDF)](./Radioactive_OnePager.pdf) ·
+[Try the app](#try-the-app) ·
 [The idea](#3-the-idea) ·
 [Why trust the AI](#why-you-can-trust-the-ai) ·
 [Why not a credit card](#why-not-just-a-credit-card) ·
 [Pilot](#7-first-pilot-45-days) ·
 [Sources](#sources)
 
+<br>
+
+<img src="docs/screenshots/speak.png" width="230" alt="Speak your khata: hold the button and say the name, amount and udhaar or repayment">&nbsp;&nbsp;
+<img src="docs/screenshots/voice-ai.png" width="230" alt="The voice note understood with AI: Sunita didi, ₹340 udhaar, confidence 100%">&nbsp;&nbsp;
+<img src="docs/screenshots/customer-match.png" width="230" alt="The right khata preselected, with phone endings telling apart two customers named Sunita">
+
+<sub>Speak the entry in Hindi, Kannada or English · AI reads it · the right customer is picked, even when two share a name</sub>
+
 </div>
+
+---
+
+## Try the app
+
+**[Download the Android APK](https://github.com/Aspirant200715/Udhar_Se_Udaan/releases/latest/download/udhaar-se-udaan.apk)** (v1.2.0). It talks to our hosted API, so it works on any Android phone with internet.
+
+1. Install the APK. Android will ask you to allow installs from your browser or file manager.
+2. Open the app and tap **Shopkeeper** or **Customer (Sunita)**. The OTP is always `123456`.
+3. The first login can take up to a minute while the free server wakes up.
+
+As the shopkeeper, open **Speak**, hold the mic and say *"सुनीता दीदी को तीन सौ चालीस रुपये उधार लिख दो"*. Or tap **Scan paper khata** and photograph a handwritten page. The full five-minute demo is in [docs/DEMO.md](docs/DEMO.md).
+
+> [!NOTE]
+> This is a demo: only the demo accounts can log in, and the OTP, KYC, lender and money movement are simulated.
 
 ---
 
 ## Table of contents
 
+- [Try the app](#try-the-app)
 - [The problem in one minute](#the-problem-in-one-minute)
 - [1. Team and theme](#1-team-and-theme)
 - [2. Customer and problem](#2-customer-and-problem)
@@ -187,15 +212,20 @@ We also track offer take-up (target ≥ 20%) and kiranas logging udhaar every we
 
 ---
 
-## Prototype plan
+## Prototype
 
-Shortlisted teams have to demo a working prototype. This is what we're building for the offline round.
+A working Android app and hosted API, built for the offline round.
 
-| Screen | What it shows |
+| Part | What it does |
 |---|---|
-| **Kirana app** | Hold-to-talk udhaar entry. Speech to text, then an LLM extracts customer, amount and items into the ledger |
-| **Graduation list** | 90 days of seeded khata data, a scoring model, and a "Ready for Postpaid" list with the reasons for each customer |
-| **Customer flow** | Voice consent call in the customer's language, a simulated credit-line UPI payment, and the Soundbox announcement |
+| **Voice khata** | Hold to talk in Hindi, Kannada or English. Gnani speech-to-text, then a Groq LLM (Llama 3.3) picks the customer, amount and type. Rules keep the digits that were heard and take over if the AI is busy |
+| **Same-name customers** | "Sunita didi" picks the exact khata. A bare "Sunita" shows a warning and the phone endings instead of guessing; "Sharma wali Sunita" lets the AI choose |
+| **Paper khata scan** | Photograph a handwritten page; Qwen 3.8 vision on Groq reads each line into a draft entry for review |
+| **Customer app** | Sees every entry across shops and confirms or disputes it |
+| **Credit shortlist** | Explainable reasons (on-time share, repayment speed, history) for each customer |
+| **Consent to Postpaid** | OTP consent, simulated KYC and lender, Key Fact Statement read aloud, then pay at the shop's QR and repay |
+
+Stack: React Native (Expo), Node.js with Fastify, Prisma and PostgreSQL, shared Zod contracts, about 250 automated tests with CI, hosted on Render and Neon.
 
 > [!NOTE]
 > Lender and UPI calls are simulated in the prototype. No real credit is issued.
@@ -206,28 +236,26 @@ Shortlisted teams have to demo a working prototype. This is what we're building 
 
 - [x] Problem research and proposal
 - [x] One-pager submitted
-- [ ] Voice-to-ledger prototype
-- [ ] Scoring model with reason codes
-- [ ] Vernacular consent and reminder flow
-- [ ] Offline pitch round in Bengaluru
+- [x] Voice-to-ledger prototype
+- [x] Scoring model with reason codes
+- [x] Vernacular consent flow
+- [x] Paper khata scan and same-name handling
+- [x] Android APK release
+- [x] Offline pitch round in Bengaluru (finalist)
+- [ ] Pilot with real kiranas and a lending partner
 
 ---
 
 ## Repository contents
 
-| File | What it is |
+| Path | What it is |
 |---|---|
-| [`Radioactive_OnePager.pdf`](./Radioactive_OnePager.pdf) | The submitted one-page proposal |
-| [`one-pager.html`](./one-pager.html) | Source for the PDF |
-| [`fonts/`](./fonts) | Inter font files used by the one-pager |
+| [`apps/api`](./apps/api) | Fastify API: ledger, voice and scan AI, shortlist, consent, credit, payments |
+| [`apps/mobile`](./apps/mobile) | React Native (Expo) app for shopkeepers and customers |
+| [`packages/shared`](./packages/shared) | Zod contracts shared by the API and the app |
+| [`docs`](./docs) | Architecture, API, demo script and deployment notes |
 
-To rebuild the PDF after editing `one-pager.html`:
-
-```bash
-google-chrome-stable --headless=new --no-pdf-header-footer \
-  --virtual-time-budget=8000 \
-  --print-to-pdf=Radioactive_OnePager.pdf one-pager.html
-```
+To run it locally, see [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ---
 
